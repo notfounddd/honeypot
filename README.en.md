@@ -138,7 +138,7 @@ curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
   | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["data"]["result"], indent=2))'
 ```
 
-Look for `HEAD` with the current time and a `sensor_host` label naming Ubuntu A. The same event appears in the **Interaction events** panel in Grafana.
+Look for `HEAD` with the current time and a `sensor_host` label naming Ubuntu A. The same event appears in the **События взаимодействия** (Interaction events) panel in Grafana.
 
 If the tunnel does not respond, check the logs on both machines.
 
