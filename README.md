@@ -159,11 +159,10 @@ sudo journalctl -u ssh -n 30 --no-pager
 
 ### 4. Открой Grafana с рабочего компьютера
 
-Открой отдельный туннель к Grafana через обычный SSH-доступ к Ubuntu B:
+Открой отдельный туннель к Grafana через обычный SSH-доступ к Ubuntu B. Вставь команду одной строкой. Она подходит и для Bash, и для PowerShell.
 
-```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
+```text
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
 Войди как `admin`, выбери **Last 5 minutes** и найди тестовое событие. [Дашборд Honeypot Lab](http://127.0.0.1:13000/d/honeypot-lab)

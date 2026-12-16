@@ -12,11 +12,10 @@ sudo sh install.sh
 
 Скрипт установит Grafana, Loki и OpenSSH Server, включит автозапуск служб и добавит дашборд **Honeypot Lab** и правило оповещения. Loki хранит журналы в `/var/lib/loki` в течение 7 дней. Grafana и Loki слушают на `127.0.0.1:3000` и `127.0.0.1:3100` соответственно.
 
-На рабочем компьютере открой доступ к Grafana через SSH:
+На рабочем компьютере открой доступ к Grafana через SSH. Вставь команду одной строкой в Bash или PowerShell.
 
-```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:13000:127.0.0.1:3000 USER@MONITOR_IP
+```text
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
 Открой [дашборд Honeypot Lab](http://127.0.0.1:13000/d/honeypot-lab). Логин — `admin`. На сервере Ubuntu B командой ниже можно посмотреть пароль, сгенерированный при установке:

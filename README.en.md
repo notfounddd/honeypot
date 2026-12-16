@@ -159,11 +159,10 @@ sudo journalctl -u ssh -n 30 --no-pager
 
 ### 4. Open Grafana from your workstation
 
-Open a separate SSH tunnel to Grafana through your regular SSH account on Ubuntu B:
+Open a separate SSH tunnel to Grafana through your regular SSH account on Ubuntu B. Paste the command as a single line in Bash or PowerShell.
 
-```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
+```text
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
 Sign in as `admin` and select **Last 5 minutes** to find the test event. [Honeypot Lab dashboard](http://127.0.0.1:13000/d/honeypot-lab)
