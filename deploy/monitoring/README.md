@@ -25,7 +25,7 @@ ssh -N -o ExitOnForwardFailure=yes \
 sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
 ```
 
-В TUI датчика на Ubuntu A настрой SSH-туннель через Ubuntu B с удалённой целью `127.0.0.1:3100`. Используй для датчика выделенный ключ и проверенный ключ SSH-сервера. [Настройка датчика](https://github.com/notfounddd/honeypot/blob/v0.3.2/README.md#ловушки-и-удалённый-loki)
+В TUI датчика на Ubuntu A настрой SSH-туннель через Ubuntu B с удалённой целью `127.0.0.1:3100`. Используй для датчика выделенный ключ и проверенный ключ SSH-сервера. [Настройка SSH-туннеля и проверочные команды](https://github.com/notfounddd/honeypot/blob/main/README.md#3-настрой-ssh-туннель-от-ubuntu-a-до-ubuntu-b)
 
 ## Grafana уже установлена
 

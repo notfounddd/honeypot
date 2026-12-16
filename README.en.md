@@ -9,7 +9,7 @@ Honeypot Lab runs multiple network decoys on one Linux host. The terminal UI con
 - **Ubuntu A, sensor.** Honeypot runs the decoys, and Alloy forwards events.
 - **Ubuntu B, monitoring.** Loki stores events, and Grafana displays the dashboard and alerts.
 
-In the steps below, replace `MONITOR_IP` with Ubuntu B's IP address and `monitor` with an existing SSH user on Ubuntu B. Ubuntu A must be able to reach Ubuntu B's SSH port.
+Replace `MONITOR_IP` with Ubuntu B's IP address and `MONITOR_USER` with the name of an existing SSH user on Ubuntu B. Ubuntu A must be able to reach Ubuntu B's SSH port.
 
 ### 1. Ubuntu B — install Grafana and Loki
 
@@ -55,40 +55,107 @@ sudo honeypot-lab tunnel-keygen
 
 ### 3. Configure the SSH tunnel from Ubuntu A to Ubuntu B
 
-1. **On Ubuntu B**, add the public key printed by `tunnel-keygen` to `~monitor/.ssh/authorized_keys`. To restrict this key to a tunnel to Loki, add the prefix before the complete key. Keep the prefix and key on one line:
+**On Ubuntu B**, sign in as the user you will enter in the TUI and check the connection details.
 
-   ```text
-   restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-lab-tunnel
-   ```
+```bash
+whoami
+ip -br -4 addr show scope global
+systemctl is-active ssh
+curl -fsS --max-time 5 http://127.0.0.1:3100/ready
+```
 
-2. **On Ubuntu B**, read the SSH server's public host key from a trusted console:
+If `whoami` prints `user`, enter `user` as the SSH user. Loki on Ubuntu B should return `ready`.
 
-   ```bash
-   sudo cat /etc/ssh/ssh_host_ed25519_key.pub
-   ```
+**On Ubuntu A**, copy the sensor's public key and note its fingerprint.
 
-   **On Ubuntu A**, open `sudoedit /etc/honeypot-lab/ssh/known_hosts` and add a line in the form `MONITOR_IP ssh-ed25519 AAAA...`, using Ubuntu B's actual IP and the key from its console. For a nonstandard SSH port, use `[MONITOR_IP]:port` at the start of the line.
+```bash
+sudo cat /etc/honeypot-lab/ssh/id_ed25519.pub
+sudo ssh-keygen -lf /etc/honeypot-lab/ssh/id_ed25519.pub
+```
 
-3. **On Ubuntu A**, run `sudo honeypot-lab tui`, select **SSH tunnel**, enable it, and fill in the fields:
+**On Ubuntu B**, open the key file for the same user shown by `whoami`.
 
-   | Field | Value |
-   |---|---|
-   | SSH server | Ubuntu B's IP address |
-   | SSH user | `monitor` |
-   | SSH server port | `22` |
-   | Local Loki tunnel port | `13100` |
-   | Loki host from SSH server | `127.0.0.1` |
-   | Loki port on the SSH server | `3100` |
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+nano ~/.ssh/authorized_keys
+```
 
-   Select **Save changes**, then **Save and apply Loki delivery**. Run the following to enable the decoys and Alloy at boot, check the tunnel, and create a test HTTP event.
+Add the sensor key as a new line, keeping the other entries. Replace the part from `ssh-ed25519` to the end of the example with the full public key from Ubuntu A. If the key is already in the file, add the prefix to its existing line rather than creating a duplicate. The prefix permits local forwarding only to Loki on `127.0.0.1:3100`.
 
-   ```bash
-   sudo systemctl enable --now honeypot-lab alloy
-   curl -fsS http://127.0.0.1:13100/ready
-   curl -i http://10.77.31.2/
-   ```
+```text
+restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-lab-tunnel
+```
 
-   The first `curl` should return `ready`. The second sends a request to the example HTTP decoy, which is reachable from Ubuntu A.
+Compare the key fingerprint with the output on Ubuntu A.
+
+```bash
+ssh-keygen -lf ~/.ssh/authorized_keys
+```
+
+**On Ubuntu B**, read the SSH server's public host key from a trusted console.
+
+```bash
+sudo cat /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+**On Ubuntu A**, open `sudoedit /etc/honeypot-lab/ssh/known_hosts` and add a line in the form `MONITOR_IP ssh-ed25519 AAAA...`, using Ubuntu B's actual IP and the key from its console. Substitute the same IP in the check below. For a nonstandard SSH port, use `[MONITOR_IP]:port` in both the entry and the `-F` argument.
+
+```bash
+sudo ssh-keygen -F 'MONITOR_IP' -f /etc/honeypot-lab/ssh/known_hosts
+```
+
+**On Ubuntu A**, run `sudo honeypot-lab tui`, select **SSH tunnel**, and enable it.
+
+| Field | Value |
+|---|---|
+| SSH server | `MONITOR_IP` |
+| SSH user | `MONITOR_USER`, the output of `whoami` on Ubuntu B |
+| SSH server port | `22` or Ubuntu B's actual SSH port |
+| Local Loki tunnel port | `13100` |
+| Loki host from SSH server | `127.0.0.1` |
+| Loki port on the SSH server | `3100` |
+
+Select **Save changes**, then **Save and apply Loki delivery**. On Ubuntu A, check the tunnel and create a `HEAD` event on the example HTTP decoy.
+
+```bash
+sudo systemctl enable --now honeypot-lab alloy
+systemctl is-enabled honeypot-lab-tunnel
+systemctl is-active honeypot-lab-tunnel alloy honeypot-lab
+curl -fsS --max-time 5 http://127.0.0.1:13100/ready
+curl -fsSI --max-time 5 http://10.77.31.2/
+```
+
+Expect `enabled`, three `active` results, `ready` from Loki through the tunnel, and `HTTP 200` from the decoy. After a few seconds, **on Ubuntu B**, look for the received event in Loki.
+
+```bash
+curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={job="honeypot-lab",honeypot="linux-web",protocol="http"} | json | method="HEAD"' \
+  --data-urlencode 'since=5m' \
+  --data-urlencode 'limit=5' \
+  | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["data"]["result"], indent=2))'
+```
+
+Look for `HEAD` with the current time and a `sensor_host` label naming Ubuntu A. The same event appears in the **Interaction events** panel in Grafana.
+
+If the tunnel does not respond, check the logs on both machines.
+
+```bash
+# Ubuntu A
+sudo journalctl -u honeypot-lab-tunnel -u alloy -n 50 --no-pager
+
+# Ubuntu B
+sudo journalctl -u ssh -n 30 --no-pager
+```
+
+| Message | What to check |
+|---|---|
+| `Invalid user monitor` on B | In the TUI, enter an existing user whose `authorized_keys` contains the key. |
+| `Permission denied (publickey,password)` on A | Compare the username and key fingerprint in that user's `authorized_keys` on B. |
+| `Host key verification failed` on A | Check the server key, IP, and SSH port in `known_hosts` on A. |
+| `administratively prohibited` on A | The TUI destination must match `permitopen="127.0.0.1:3100"`; also check that the SSH server permits local forwarding. |
 
 ### 4. Open Grafana from your workstation
 
@@ -96,7 +163,7 @@ Open a separate SSH tunnel to Grafana through your regular SSH account on Ubuntu
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:13000:127.0.0.1:3000 monitor@MONITOR_IP
+  -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
 Sign in as `admin` and select **Last 5 minutes** to find the test event. [Honeypot Lab dashboard](http://127.0.0.1:13000/d/honeypot-lab)
