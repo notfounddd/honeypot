@@ -4,7 +4,47 @@ English | [Русский](README.md)
 
 Honeypot runs multiple network decoys on one Linux host. The terminal UI configures IP addresses, hostnames, Linux or Windows personas, services, ports, displayed versions, and decoy credentials. A single address can serve multiple protocols.
 
-## Install on two Ubuntu servers
+## Guided installation on Ubuntu
+
+Download **Source code** from the [v0.4.1 release](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1), extract it on Ubuntu A, and open the directory containing `deploy/setup.sh`:
+
+```bash
+sudo sh deploy/setup.sh
+```
+
+The installer offers local or remote monitoring. On a fresh install it loads the example configuration and enables the decoy and Alloy services. It preserves an existing configuration.
+
+- **Local monitoring:** installs Honeypot, Alloy, Grafana, and Loki on Ubuntu A and configures direct delivery to Loki.
+- **Remote monitoring:** installs the sensor on Ubuntu A and configures an SSH tunnel to Ubuntu B. First install the monitoring kit on B (see below), or prepare an existing Grafana setup with Loki at `127.0.0.1:3100`.
+
+For remote monitoring, enter Ubuntu B's actual address, an existing SSH username on B, and the SSH port (default `22`). The installer creates or reuses a dedicated key and prints a complete `python3 ./authorize-sensor.py --host HOST --port PORT --user USER 'ssh-ed25519 …'` command. Run **the command it prints** on B as that user, from the extracted `honeypot-monitoring` directory. It adds the sensor's public key and limits local forwarding to the Loki address.
+
+Using a trusted console on B, obtain the `known_hosts` line printed by the helper and paste it unchanged into the installer on A. The installer pins the server key and starts a systemd tunnel that starts on boot and reconnects on failure. It then waits for Loki's `/ready` response. If setup is interrupted, rerun `sudo honeypot setup-remote` on A. For local setup, use `sudo honeypot setup-local`.
+
+After setup, check the services on Ubuntu A. For remote monitoring, run:
+
+```bash
+systemctl is-enabled honeypot-tunnel
+systemctl is-active honeypot-tunnel alloy honeypot
+curl -fsS --max-time 5 http://127.0.0.1:13100/ready
+```
+
+For local monitoring, run:
+
+```bash
+systemctl is-active alloy honeypot
+curl -fsS --max-time 5 http://127.0.0.1:3100/ready
+```
+
+In either mode, generate a test event on Ubuntu A.
+
+```bash
+curl -fsSI --max-time 5 http://10.77.31.2/
+```
+
+With the sample configuration, the request returns `HTTP/1.1 200 OK`. Look for the new HTTP event on the **Honeypot** dashboard or [query it directly in Loki](#3-configure-the-ssh-tunnel-from-ubuntu-a-to-ubuntu-b). If you have your own configuration, use your HTTP decoy's address and port. In remote mode the wizard prints the actual tunnel URL to check.
+
+## Manual installation on two Ubuntu servers
 
 - **Ubuntu A, sensor.** Honeypot runs the decoys, and Alloy forwards events.
 - **Ubuntu B, monitoring.** Loki stores events, and Grafana displays the dashboard and alerts.
@@ -13,10 +53,10 @@ Replace `MONITOR_IP` with Ubuntu B's IP address and `MONITOR_USER` with the name
 
 ### 1. Ubuntu B — install Grafana and Loki
 
-Download the standalone monitoring archive while signed in to GitHub, then transfer it to Ubuntu B. This archive is all that is needed to install monitoring. [Download honeypot-monitoring-v0.4.0.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.4.0/honeypot-monitoring-v0.4.0.tar.gz)
+Download the standalone monitoring archive while signed in to GitHub, then transfer it to Ubuntu B. This archive is all that is needed to install monitoring. [Download honeypot-monitoring-v0.4.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.4.1/honeypot-monitoring-v0.4.1.tar.gz)
 
 ```bash
-tar -xzf honeypot-monitoring-v0.4.0.tar.gz
+tar -xzf honeypot-monitoring-v0.4.1.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -38,12 +78,12 @@ echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stab
 sudo apt update
 sudo apt install -y alloy
 
-git clone --branch v0.4.0 https://github.com/notfounddd/honeypot.git
+git clone --branch v0.4.1 https://github.com/notfounddd/honeypot.git
 cd honeypot
 sudo sh deploy/install.sh
 ```
 
-Cloning requires access to the private repository. If Git on Ubuntu A needs authorization, download **Source code** from the release, unpack it on Ubuntu A, and run `sudo sh deploy/install.sh` from the extracted directory. [v0.4.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0)
+Cloning requires access to the private repository. If Git on Ubuntu A needs authorization, download **Source code** from the release, unpack it on Ubuntu A, and run `sudo sh deploy/install.sh` from the extracted directory. [v0.4.1 release](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1)
 
 On a fresh Ubuntu A install, load the example with two decoys and create a dedicated tunnel key:
 
@@ -212,7 +252,7 @@ Linux and Windows personas change how services present themselves, including the
 
 ## Loki, Grafana, and alerting
 
-For a separate monitoring server, download `honeypot-monitoring-v0.4.0.tar.gz` from the release assets. It contains the Grafana, Loki, and dashboard installer. [Release](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0) · [Monitoring kit instructions (Russian)](deploy/monitoring/README.md)
+For a separate monitoring server, download `honeypot-monitoring-v0.4.1.tar.gz` from the release assets. It contains the Grafana, Loki, and dashboard installer. [Release](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1) · [Monitoring kit instructions (Russian)](deploy/monitoring/README.md)
 
 ### Decoys and a remote Loki
 

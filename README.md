@@ -4,7 +4,47 @@
 
 Honeypot запускает несколько сетевых приманок на одном Linux-хосте. TUI задаёт IP, hostname, профиль Linux или Windows, сервисы, порты, отображаемые версии и тестовые учётные данные. Один адрес может обслуживать несколько протоколов.
 
-## Установка на две Ubuntu
+## Установка с мастером на Ubuntu
+
+Скачай **Source code** из [релиза v0.4.1](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1), распакуй на Ubuntu A и открой каталог с `deploy/setup.sh`:
+
+```bash
+sudo sh deploy/setup.sh
+```
+
+Мастер предложит выбрать локальный или удалённый мониторинг. На чистой установке он загружает пример конфигурации и включает службы ловушек и Alloy. При повторном запуске он сохраняет настройки ловушек.
+
+- **Локальный мониторинг:** мастер устанавливает Honeypot, Alloy, Grafana и Loki на Ubuntu A и настраивает прямую отправку в Loki.
+- **Удалённый мониторинг:** мастер устанавливает датчик на Ubuntu A и настраивает SSH-туннель к Ubuntu B. Сначала установи комплект мониторинга на B (см. ниже) или подготовь существующий Grafana с Loki на `127.0.0.1:3100`.
+
+Для удалённого варианта введи фактический адрес Ubuntu B, имя существующего SSH-пользователя на B и SSH-порт (по умолчанию `22`). Мастер создаст или повторно использует выделенный ключ и выведет полную команду `python3 ./authorize-sensor.py --host HOST --port PORT --user USER 'ssh-ed25519 …'`. Выполни **именно выведенную команду** на B под указанным пользователем из распакованного каталога `honeypot-monitoring`. Команда добавит публичный ключ датчика и ограничит назначение локального проброса адресом Loki.
+
+Через доверенную консоль B получи строку `known_hosts`, которую выведет помощник, и вставь её в мастер на A без изменений. Мастер закрепит ключ сервера и запустит туннель как службу с автозапуском и переподключением. Затем он дождётся ответа Loki `/ready`. Если установка прервалась, повтори `sudo honeypot setup-remote` на A. Для локальной настройки используй `sudo honeypot setup-local`.
+
+После настройки проверь службы на Ubuntu A. Для удалённого мониторинга выполни:
+
+```bash
+systemctl is-enabled honeypot-tunnel
+systemctl is-active honeypot-tunnel alloy honeypot
+curl -fsS --max-time 5 http://127.0.0.1:13100/ready
+```
+
+Для локального мониторинга выполни:
+
+```bash
+systemctl is-active alloy honeypot
+curl -fsS --max-time 5 http://127.0.0.1:3100/ready
+```
+
+В обоих режимах создай тестовое событие на Ubuntu A.
+
+```bash
+curl -fsSI --max-time 5 http://10.77.31.2/
+```
+
+Для конфигурации из примера запрос вернёт `HTTP/1.1 200 OK`. Найди новое событие HTTP в дашборде **Honeypot** или [проверь его напрямую в Loki](#3-настрой-ssh-туннель-от-ubuntu-a-до-ubuntu-b). Если конфигурация своя, подставь адрес и порт своей HTTP-ловушки. Для удалённого режима мастер печатает фактический URL проверки туннеля.
+
+## Ручная установка на две Ubuntu
 
 - **Ubuntu A, датчик.** Honeypot запускает ловушки, Alloy отправляет события.
 - **Ubuntu B, мониторинг.** Loki хранит события, Grafana показывает дашборд и оповещения.
@@ -13,10 +53,10 @@ Honeypot запускает несколько сетевых приманок �
 
 ### 1. Ubuntu B — установи Grafana и Loki
 
-Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.4.0.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.4.0/honeypot-monitoring-v0.4.0.tar.gz)
+Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.4.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.4.1/honeypot-monitoring-v0.4.1.tar.gz)
 
 ```bash
-tar -xzf honeypot-monitoring-v0.4.0.tar.gz
+tar -xzf honeypot-monitoring-v0.4.1.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -38,12 +78,12 @@ echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stab
 sudo apt update
 sudo apt install -y alloy
 
-git clone --branch v0.4.0 https://github.com/notfounddd/honeypot.git
+git clone --branch v0.4.1 https://github.com/notfounddd/honeypot.git
 cd honeypot
 sudo sh deploy/install.sh
 ```
 
-Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.4.0](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0)
+Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.4.1](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1)
 
 На чистой Ubuntu A загрузи пример с двумя ловушками и создай выделенный ключ для туннеля:
 
@@ -212,7 +252,7 @@ sudo systemctl enable --now honeypot
 
 ## Loki, Grafana и Alerting
 
-Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.4.0.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
+Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.4.1.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.4.1) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
 
 ### Ловушки и удалённый Loki
 

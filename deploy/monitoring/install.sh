@@ -55,16 +55,8 @@ if [ "$provision_only" = false ]; then
         exit 1
     fi
 
-    apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl openssl python3
-    if [ ! -f /etc/apt/sources.list.d/grafana.list ]; then
-        install -d -m 0755 /etc/apt/keyrings
-        curl -fsSL https://apt.grafana.com/gpg-full.key -o "$staging/grafana.asc"
-        install -m 0644 "$staging/grafana.asc" /etc/apt/keyrings/grafana.asc
-        printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main' \
-            > /etc/apt/sources.list.d/grafana.list
-        apt-get update
-    fi
+    sh ./setup-grafana-apt.sh
+    DEBIAN_FRONTEND=noninteractive apt-get install -y openssl python3
 
     # Install loopback listeners and the initial password before package post-install scripts start services.
     install -d -m 0755 /etc/loki /etc/grafana "$(dirname "$loki_dropin")" "$(dirname "$grafana_dropin")"

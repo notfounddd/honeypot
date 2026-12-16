@@ -14,7 +14,8 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
     parser.add_argument("command", choices=["tui", "check", "collector-apply", "tunnel-keygen",
-                                           "tunnel-run", "run", "network-up", "network-down", "_run-in-namespace"])
+                                           "tunnel-run", "setup-local", "setup-remote",
+                                           "run", "network-up", "network-down", "_run-in-namespace"])
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
@@ -34,6 +35,10 @@ def main():
         if args.command in ("tunnel-keygen", "tunnel-run"):
             from . import tunnel
             (tunnel.keygen if args.command == "tunnel-keygen" else tunnel.run)()
+            return 0
+        if args.command in ("setup-local", "setup-remote"):
+            from .setup import configure
+            configure(args.config, remote=args.command == "setup-remote")
             return 0
         config = load(args.config)
         if args.command == "check":
@@ -58,6 +63,9 @@ def main():
         else:
             from .runtime import run
             asyncio.run(run(config))
+    except (EOFError, KeyboardInterrupt):
+        logging.error("Setup cancelled")
+        return 130
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         logging.error("%s", exc)
         return 1

@@ -34,7 +34,7 @@ def _install(path, data, uid, gid, mode):
             temp.unlink(missing_ok=True)
 
 
-def keygen():
+def keygen(*, show=True):
     if os.geteuid() != 0:
         raise PermissionError("Run sudo honeypot tunnel-keygen")
     if not DIRECTORY.is_dir():
@@ -53,12 +53,45 @@ def keygen():
     if not public.exists():
         derived = subprocess.check_output(["ssh-keygen", "-y", "-f", str(IDENTITY)])
         _install(public, derived, 0, account.pw_gid, 0o644)
-    print(public.read_text(encoding="ascii").strip())
+    key = public.read_text(encoding="ascii").strip()
+    if show:
+        print(key)
+    return key
 
 
 def _known_host(settings):
     host, port = settings["host"], settings["port"]
     return host if port == 22 else f"[{host}]:{port}"
+
+
+def pin_host_key(settings, line):
+    host = _known_host(settings)
+    fields = line.split()
+    if len(fields) < 3 or fields[:2] != [host, "ssh-ed25519"]:
+        raise ValueError(f"Expected the line '{host} ssh-ed25519 <key>' from the monitoring server")
+    key = " ".join(fields[1:3])
+    if not key.isascii() or subprocess.run(
+        ["ssh-keygen", "-lf", "-"], input=key + "\n", text=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode != 0:
+        raise ValueError("Invalid Ed25519 host key")
+    installed = subprocess.run(
+        ["ssh-keygen", "-F", host, "-f", str(KNOWN_HOSTS)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if installed.returncode not in (0, 1) or installed.stderr:
+        raise ValueError(f"Cannot read existing SSH host keys in {KNOWN_HOSTS}: {installed.stderr.strip()}")
+    if installed.returncode == 0:
+        if any(entry.split()[1:3] == fields[1:3] and not entry.startswith(("#", "@"))
+               for entry in installed.stdout.splitlines()):
+            return
+        raise ValueError(f"The key for {host} differs from the existing entry in {KNOWN_HOSTS}. "
+                         "Verify any SSH host key change on the server before editing that file.")
+    current = KNOWN_HOSTS.read_bytes()
+    separator = b"\n" if current and not current.endswith(b"\n") else b""
+    account = _account()
+    _install(KNOWN_HOSTS, current + separator + f"{host} {key}\n".encode("ascii"),
+             0, account.pw_gid, 0o640)
 
 
 def _preflight(settings):
