@@ -13,10 +13,10 @@ In the steps below, replace `MONITOR_IP` with Ubuntu B's IP address and `monitor
 
 ### 1. Ubuntu B — install Grafana and Loki
 
-Download the standalone monitoring archive while signed in to GitHub, then transfer it to Ubuntu B. This archive is all that is needed to install monitoring. [Download honeypot-monitoring-v0.3.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.1/honeypot-monitoring-v0.3.1.tar.gz)
+Download the standalone monitoring archive while signed in to GitHub, then transfer it to Ubuntu B. This archive is all that is needed to install monitoring. [Download honeypot-monitoring-v0.3.2.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.2/honeypot-monitoring-v0.3.2.tar.gz)
 
 ```bash
-tar -xzf honeypot-monitoring-v0.3.1.tar.gz
+tar -xzf honeypot-monitoring-v0.3.2.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -38,12 +38,12 @@ echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stab
 sudo apt update
 sudo apt install -y alloy
 
-git clone --branch v0.3.1 https://github.com/notfounddd/honeypot.git
+git clone --branch v0.3.2 https://github.com/notfounddd/honeypot.git
 cd honeypot
 sudo sh deploy/install.sh
 ```
 
-Cloning requires access to the private repository. If Git on Ubuntu A needs authorization, download **Source code** from the release, unpack it on Ubuntu A, and run `sudo sh deploy/install.sh` from the extracted directory. [v0.3.1 release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1)
+Cloning requires access to the private repository. If Git on Ubuntu A needs authorization, download **Source code** from the release, unpack it on Ubuntu A, and run `sudo sh deploy/install.sh` from the extracted directory. [v0.3.2 release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2)
 
 On a fresh Ubuntu A install, load the example with two decoys and create a dedicated tunnel key:
 
@@ -142,7 +142,7 @@ Linux and Windows personas change how services present themselves, including the
 
 ## Loki, Grafana, and alerting
 
-For a separate monitoring server, download `honeypot-monitoring-v0.3.1.tar.gz` from the release assets. It contains the Grafana, Loki, and dashboard installer. [Release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1) · [Monitoring kit instructions (Russian)](deploy/monitoring/README.md)
+For a separate monitoring server, download `honeypot-monitoring-v0.3.2.tar.gz` from the release assets. It contains the Grafana, Loki, and dashboard installer. [Release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2) · [Monitoring kit instructions (Russian)](deploy/monitoring/README.md)
 
 ### Decoys and a remote Loki
 

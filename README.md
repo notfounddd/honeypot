@@ -13,10 +13,10 @@ Honeypot запускает несколько сетевых приманок �
 
 ### 1. Ubuntu B — установи Grafana и Loki
 
-Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.3.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.1/honeypot-monitoring-v0.3.1.tar.gz)
+Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.3.2.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.2/honeypot-monitoring-v0.3.2.tar.gz)
 
 ```bash
-tar -xzf honeypot-monitoring-v0.3.1.tar.gz
+tar -xzf honeypot-monitoring-v0.3.2.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -38,12 +38,12 @@ echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stab
 sudo apt update
 sudo apt install -y alloy
 
-git clone --branch v0.3.1 https://github.com/notfounddd/honeypot.git
+git clone --branch v0.3.2 https://github.com/notfounddd/honeypot.git
 cd honeypot
 sudo sh deploy/install.sh
 ```
 
-Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.3.1](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1)
+Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.3.2](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2)
 
 На чистой Ubuntu A загрузи пример с двумя ловушками и создай выделенный ключ для туннеля:
 
@@ -142,7 +142,7 @@ sudo systemctl enable --now honeypot-lab
 
 ## Loki, Grafana и Alerting
 
-Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.3.1.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
+Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.3.2.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
 
 ### Ловушки и удалённый Loki
 

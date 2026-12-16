@@ -1,0 +1,2 @@
+# Keep LF when Git archives this directory as a standalone tree.
+* text eol=lf

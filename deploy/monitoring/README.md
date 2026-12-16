@@ -1,11 +1,11 @@
 # Комплект мониторинга Honeypot
 
-Этот архив предназначен для Ubuntu B, где работают Grafana и Loki. Для установки достаточно файлов из архива и доступа к APT-репозиториям. Скачай `honeypot-monitoring-v0.3.1.tar.gz` со страницы релиза, войдя в GitHub, и перенеси его на сервер.
+Этот архив предназначен для Ubuntu B, где работают Grafana и Loki. Для установки достаточно файлов из архива и доступа к APT-репозиториям. Скачай `honeypot-monitoring-v0.3.2.tar.gz` со страницы релиза, войдя в GitHub, и перенеси его на сервер.
 
 ## Установка на чистую Ubuntu
 
 ```bash
-tar -xzf honeypot-monitoring-v0.3.1.tar.gz
+tar -xzf honeypot-monitoring-v0.3.2.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -25,7 +25,7 @@ ssh -N -o ExitOnForwardFailure=yes \
 sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
 ```
 
-В TUI датчика на Ubuntu A настрой SSH-туннель через Ubuntu B с удалённой целью `127.0.0.1:3100`. Используй для датчика выделенный ключ и проверенный ключ SSH-сервера. [Настройка датчика](https://github.com/notfounddd/honeypot/blob/v0.3.1/README.md#ловушки-и-удалённый-loki)
+В TUI датчика на Ubuntu A настрой SSH-туннель через Ubuntu B с удалённой целью `127.0.0.1:3100`. Используй для датчика выделенный ключ и проверенный ключ SSH-сервера. [Настройка датчика](https://github.com/notfounddd/honeypot/blob/v0.3.2/README.md#ловушки-и-удалённый-loki)
 
 ## Grafana уже установлена
 
