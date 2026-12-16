@@ -4,8 +4,11 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_PATH = Path("/etc/honeypot-lab/config.json")
+DEFAULT_LOKI_URL = "http://127.0.0.1:3100"
+LOKI_PUSH_PATH = "/loki/api/v1/push"
 PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23}
 PERSONAS = {
     "linux": {"ssh": "OpenSSH_9.6p1 Ubuntu", "ftp": "vsFTPd 3.0.5",
@@ -35,7 +38,20 @@ def text(value, field, maximum=128, *, ascii_only=False):
     return value
 
 
+def loki_push_url(value):
+    url = text(value, "Loki URL", 256, ascii_only=True).rstrip("/")
+    if any(c.isspace() or c in "\\?#" for c in url):
+        raise ValueError("Loki URL must not contain whitespace, backslashes, a query or a fragment")
+    parsed = urlsplit(url)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None
+            or parsed.port == 0 or parsed.netloc.endswith(":")):
+        raise ValueError("Loki URL must be an HTTP(S) URL with a host and without credentials")
+    return url if parsed.path.endswith(LOKI_PUSH_PATH) else url + LOKI_PUSH_PATH
+
+
 def validate(config):
+    loki_push_url(config.get("loki_url", DEFAULT_LOKI_URL))
     mode = config.get("network_mode")
     if mode not in {"isolated", "existing", "managed"}:
         raise ValueError("network_mode must be isolated, existing or managed")

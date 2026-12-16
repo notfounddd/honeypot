@@ -2,7 +2,7 @@ import curses
 import ipaddress
 import subprocess
 
-from .config import PERSONAS, PORTS, load, pool_addresses, save, validate
+from .config import DEFAULT_LOKI_URL, PERSONAS, PORTS, load, loki_push_url, pool_addresses, save, validate
 
 
 class Cancel(Exception):
@@ -146,7 +146,10 @@ def edit(path):
         ui = Screen(window)
         message = ""
         while True:
-            options = ["Network settings", "Add honeypot", "Save and exit", "Save and restart service", "Exit"]
+            options = [
+                "Network settings", "Add honeypot", f"Loki URL: {config.get('loki_url', DEFAULT_LOKI_URL)}",
+                "Save and exit", "Save and restart decoys", "Save and apply Loki delivery", "Exit",
+            ]
             options.extend(f"{host['ip']}  {host['hostname']}  {host['os']}  ({len(host['services'])} services)"
                            for host in config["hosts"])
             try:
@@ -158,13 +161,18 @@ def edit(path):
                     host = host_form(ui, config)
                     candidate = {**config, "hosts": [*config["hosts"], host]}
                     config = validate(candidate)
-                elif choice in (2, 3):
+                elif choice == 2:
+                    url = ui.field("Loki HTTP(S) URL reachable from this sensor",
+                                   config.get("loki_url", DEFAULT_LOKI_URL))
+                    loki_push_url(url)
+                    config = {**config, "loki_url": url}
+                elif choice in (3, 4, 5):
                     save(path, config)
-                    return choice == 3
-                elif choice == 4:
-                    return False
+                    return choice
+                elif choice == 6:
+                    return choice
                 else:
-                    index = choice - 5
+                    index = choice - 7
                     action = ui.menu("Honeypot", ["Edit", "Remove", "Back"])
                     if action == 0:
                         hosts = config["hosts"].copy()
@@ -179,5 +187,9 @@ def edit(path):
                 ui.menu(str(exc), ["Back"])
                 message = ""
 
-    if curses.wrapper(session):
+    choice = curses.wrapper(session)
+    if choice == 4:
         subprocess.run(["systemctl", "restart", "honeypot-lab.service"], check=True)
+    elif choice == 5:
+        from .collector import apply
+        apply(config.get("loki_url", DEFAULT_LOKI_URL))

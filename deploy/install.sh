@@ -25,6 +25,7 @@ trap 'rm -rf -- "$build"' EXIT
 install -m 0644 pyproject.toml "$build/"
 install -d -m 0755 "$build/honeypot_lab"
 install -m 0644 honeypot_lab/*.py "$build/honeypot_lab/"
+install -m 0644 honeypot_lab/alloy.alloy "$build/honeypot_lab/"
 "$home/venv/bin/python" -m pip install --force-reinstall "$build"
 install -m 0644 deploy/honeypot-lab.service /etc/systemd/system/
 ln -sfn "$home/venv/bin/honeypot-lab" /usr/local/bin/honeypot-lab

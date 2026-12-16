@@ -3,6 +3,7 @@ loki.source.journal "honeypot_lab" {
   max_age = "24h"
   labels = {
     job = "honeypot-lab",
+    sensor_host = constants.hostname,
   }
   forward_to = [loki.process.honeypot_lab.receiver]
 }
@@ -68,6 +69,6 @@ loki.process "honeypot_lab" {
 
 loki.write "honeypot_lab" {
   endpoint {
-    url = "http://127.0.0.1:3100/loki/api/v1/push"
+    url = __HONEYPOT_LAB_LOKI_URL__
   }
 }

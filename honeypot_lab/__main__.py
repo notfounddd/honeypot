@@ -6,14 +6,15 @@ import os
 import sys
 from pathlib import Path
 
-from .config import DEFAULT_PATH, load
+from .config import DEFAULT_LOKI_URL, DEFAULT_PATH, load
 
 
 def main():
     parser = argparse.ArgumentParser(description="Configure and run Linux honeypots")
     parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
-    parser.add_argument("command", choices=["tui", "check", "run", "network-up", "network-down", "_run-in-namespace"])
+    parser.add_argument("command", choices=["tui", "check", "collector-apply", "run",
+                                           "network-up", "network-down", "_run-in-namespace"])
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
@@ -24,6 +25,11 @@ def main():
         if args.command == "network-down":
             from .topology import namespace_down
             namespace_down()
+            return 0
+        if args.command == "collector-apply":
+            from .collector import apply
+            config = {} if args.config == DEFAULT_PATH and not args.config.exists() else load(args.config)
+            apply(config.get("loki_url", DEFAULT_LOKI_URL))
             return 0
         config = load(args.config)
         if args.command == "check":
