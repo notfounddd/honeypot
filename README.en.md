@@ -33,6 +33,8 @@ Linux and Windows personas change how services present themselves, including the
 
 ## Loki, Grafana, and alerting
 
+For a separate monitoring server, download `honeypot-monitoring-v0.3.1.tar.gz` from the release assets. It contains the Grafana, Loki, and dashboard installer. [Release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1) · [Monitoring kit instructions (Russian)](deploy/monitoring/README.md)
+
 ### Decoys and a remote Loki
 
 Install Grafana Alloy from the official Grafana package repository on the decoy machine. In the TUI, open **SSH tunnel**, enable it, and set the SSH server address, user and port, the local port, and the address of Loki from the SSH server's perspective. Keep the remote destination at `127.0.0.1:3100` if Loki runs on that server. The default local port is `13100`. Do not put Loki credentials in the URL.

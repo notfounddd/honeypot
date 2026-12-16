@@ -33,6 +33,8 @@ sudo systemctl enable --now honeypot-lab
 
 ## Loki, Grafana и Alerting
 
+Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.3.1.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
+
 ### Ловушки и удалённый Loki
 
 На машине с ловушками установи Grafana Alloy из официального репозитория пакетов Grafana. В TUI открой **SSH-туннель** (**SSH tunnel**), включи его и укажи адрес, пользователя и порт SSH-сервера, локальный порт и адрес Loki со стороны SSH-сервера. Если Loki слушает на самом SSH-сервере, оставь `127.0.0.1:3100` в качестве удалённой цели. Локальный порт по умолчанию — `13100`. Имя пользователя и пароль Loki в URL не указывай.
