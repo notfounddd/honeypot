@@ -1,4 +1,6 @@
-# Honeypot
+# Honeypot Lab
+
+[English](README.en.md) | Русский
 
 Honeypot запускает несколько сетевых приманок на одном Linux-хосте. TUI задаёт IP, hostname, профиль Linux или Windows, сервисы, порты, отображаемые версии и тестовые учётные данные. Один адрес может обслуживать несколько протоколов.
 
@@ -7,13 +9,13 @@ Honeypot запускает несколько сетевых приманок �
 Нужны Python 3.11+, `venv`, `iproute2`, `util-linux` и systemd. На Ubuntu:
 
 ```bash
-sudo apt-get install python3 python3-venv iproute2 util-linux
+sudo apt-get install python3 python3-venv iproute2 util-linux openssh-client
 sudo sh deploy/install.sh
 sudo honeypot-lab tui
 sudo systemctl enable --now honeypot-lab
 ```
 
-В TUI открой **Network settings**, затем **Add honeypot**. Укажи IP вручную или прими следующий свободный адрес из выделенного пула. Для одной ловушки можно добавить несколько сервисов. **Save and restart decoys** сохраняет конфигурацию и применяет её. Для SSH, FTP и Telnet нужны тестовые логин и пароль. HTTP поддерживает анонимный доступ или Basic Auth.
+В TUI можно выбрать язык интерфейса **Русский** или **English**. Открой **Network settings**, затем **Add honeypot**. Укажи IP вручную или прими следующий свободный адрес из выделенного пула. Для одной ловушки можно добавить несколько сервисов. **Save and restart decoys** сохраняет конфигурацию и применяет её. Для SSH, FTP и Telnet нужны тестовые логин и пароль. HTTP поддерживает анонимный доступ или Basic Auth.
 
 `deploy/example.json` содержит два примера для изолированного пула. На чистой установке его можно скопировать через `sudo install -o root -g honeypot-lab -m 0640 deploy/example.json /etc/honeypot-lab/config.json`. Проверь конфигурацию командой `sudo honeypot-lab check`. Для журнала используй `journalctl -f -u honeypot-lab -o cat`.
 
@@ -33,16 +35,28 @@ sudo systemctl enable --now honeypot-lab
 
 ### Ловушки и удалённый Loki
 
-На машине с ловушками установи Grafana Alloy из официального репозитория пакетов Grafana. В `sudo honeypot-lab tui` выбери **Loki URL**, введи адрес и нажми **Save and apply Loki delivery**. Поддерживаются базовые URL и полные URL записи, например `http://127.0.0.1:13100` или `https://loki.example.net/loki/api/v1/push`. При сохранении без применения настройки можно загрузить отдельно командой `sudo honeypot-lab collector-apply`. Чтобы Alloy запускался после перезагрузки, выполни `sudo systemctl enable alloy`.
-
-Если Loki слушает только loopback на сервере мониторинга, открой туннель **с машины с ловушками**:
+На машине с ловушками установи Grafana Alloy из официального репозитория пакетов Grafana. В TUI открой **SSH-туннель** (**SSH tunnel**), включи его и укажи адрес, пользователя и порт SSH-сервера, локальный порт и адрес Loki со стороны SSH-сервера. Если Loki слушает на самом SSH-сервере, оставь `127.0.0.1:3100` в качестве удалённой цели. Локальный порт по умолчанию — `13100`. Имя пользователя и пароль Loki в URL не указывай.
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:13100:127.0.0.1:3100 monitor-user@monitor-host
+sudo honeypot-lab tunnel-keygen
 ```
 
-Для этого туннеля введи `http://127.0.0.1:13100` в TUI. Этот порт должен оставаться доступен Alloy. Перенаправление браузера на Grafana (порт 3000) обслуживает отдельно вход в веб-интерфейс. Туннель в примере направлен на однопользовательский Loki без дополнительной HTTP-аутентификации. При прямом подключении к HTTPS используется обычная проверка сертификата. Настройка токенов и tenant ID через TUI в эту версию не входит.
+Добавь публичный ключ, который выводит команда, в `authorized_keys` выбранного SSH-пользователя на сервере мониторинга. Закрепи проверенный ключ самого сервера в `/etc/honeypot-lab/ssh/known_hosts` на датчике. Для нестандартного SSH-порта используй имя `[monitor-host]:порт` в записи `known_hosts`. Служба проверяет ключ сервера при каждом подключении.
+
+Для отдельного SSH-пользователя можно ограничить ключ для туннеля до Loki:
+
+```text
+restrict,port-forwarding,permitopen="127.0.0.1:3100" ssh-ed25519 AAAA... honeypot-lab-tunnel
+```
+
+В TUI нажми **Сохранить и настроить отправку в Loki** (**Save and apply Loki delivery**). Программа настроит Alloy на локальный конец туннеля и включит `honeypot-lab-tunnel.service`. Systemd запускает туннель после перезагрузки и повторяет попытку через 5 секунд после завершения SSH. Для SSH используется выделенный ключ.
+
+Прямой URL до Loki по-прежнему поддерживается, когда машине доступен HTTPS или локальный endpoint.
+
+```bash
+sudo systemctl status honeypot-lab-tunnel
+journalctl -u honeypot-lab-tunnel -u alloy -f
+```
 
 На сервере Grafana подключи тот же Loki как источник данных. Чтобы установить дашборд и правило в существующую Grafana, используй UID её Loki-источника:
 
