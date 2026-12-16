@@ -1,6 +1,6 @@
-# Honeypot Lab
+# Honeypot
 
-Honeypot Lab запускает несколько сетевых приманок на одном Linux-хосте. TUI задаёт IP, hostname, профиль Linux или Windows, сервисы, порты, отображаемые версии и тестовые учётные данные. Один адрес может обслуживать несколько протоколов.
+Honeypot запускает несколько сетевых приманок на одном Linux-хосте. TUI задаёт IP, hostname, профиль Linux или Windows, сервисы, порты, отображаемые версии и тестовые учётные данные. Один адрес может обслуживать несколько протоколов.
 
 ## Установка на Linux
 
@@ -9,8 +9,8 @@ Honeypot Lab запускает несколько сетевых примано
 ```bash
 sudo apt-get install python3 python3-venv iproute2 util-linux
 sudo sh deploy/install.sh
-sudo honeypot-lab tui
-sudo systemctl enable --now honeypot-lab
+sudo honeypot tui
+sudo systemctl enable --now honeypot
 ```
 
 В TUI открой **Network settings**, затем **Add honeypot**. Укажи IP вручную или прими следующий свободный адрес из выделенного пула. Для одной ловушки можно добавить несколько сервисов. **Save and restart service** сохраняет конфигурацию и применяет её. Для SSH, FTP и Telnet нужны тестовые логин и пароль. HTTP поддерживает анонимный доступ или Basic Auth.
