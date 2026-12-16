@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-DEFAULT_PATH = Path("/etc/honeypot-lab/config.json")
+DEFAULT_PATH = Path("/etc/honeypot/config.json")
 DEFAULT_LOKI_URL = "http://127.0.0.1:3100"
 LOKI_PUSH_PATH = "/loki/api/v1/push"
 PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23}

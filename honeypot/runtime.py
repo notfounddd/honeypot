@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import ipaddress
 import json
 import logging
@@ -50,7 +51,7 @@ class EventSink:
             if isinstance(value, str):
                 values[key] = "".join(c for c in value[:256] if c.isprintable())
         values.update(
-            honeypot_lab=1, honeypot=host["hostname"], host_os=host["os"], dest_ip=host["ip"],
+            honeypot_event=1, honeypot=host["hostname"], host_os=host["os"], dest_ip=host["ip"],
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
         if "dest_port" not in values and "port" in event:
@@ -122,12 +123,27 @@ async def run(config):
 
     monitor = NetworkMonitor(config, packet)
     servers = []
+    conflicts = 0
     try:
         await monitor.start()
         for host in hosts.values():
             for service in host["services"]:
-                servers.append(await serve(host, service, emitter(host)))
-        LOGGER.info("Ready with %d decoys, %d services", len(hosts), len(servers))
+                try:
+                    servers.append(await serve(host, service, emitter(host)))
+                except OSError as exc:
+                    if exc.errno != errno.EADDRINUSE:
+                        raise
+                    conflicts += 1
+                    LOGGER.warning(
+                        "%s: %s %s:%d is already in use; choose an available port",
+                        host["hostname"], service["protocol"], host["ip"], service["port"],
+                    )
+        if not servers:
+            raise RuntimeError("No decoy service could start; see the port conflicts above")
+        message = f"{len(hosts)} configured addresses, {len(servers)} listening services"
+        if conflicts:
+            message += f", {conflicts} port conflicts"
+        LOGGER.info("Ready: %s", message)
         done, _ = await asyncio.wait([asyncio.create_task(stopped.wait()), *writers],
                                      return_when=asyncio.FIRST_COMPLETED)
         for task in done:

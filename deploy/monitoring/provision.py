@@ -1,4 +1,4 @@
-"""Provision Grafana and Alloy files for honeypot-lab.
+"""Provision Grafana files for Honeypot.
 
 Run ``python3 provision.py [output-directory]`` to generate files.
 Only the Python standard library is required.
@@ -13,13 +13,16 @@ from pathlib import Path
 
 
 DATASOURCE_UID = "qeeqbox-loki"
-DASHBOARD_UID = "honeypot-lab"
+DASHBOARD_UID = "honeypot"
 ALERT_UID = "honeypot-activity"
+# Keep historical streams visible after upgrading the collector.
+STREAM_SELECTOR = ('{job=~"honeypot|honeypot-lab"} '
+                   '| (honeypot_event="1" or honeypot_lab="1") | json | __error__=""')
 
 
 def _dashboard(uid=DATASOURCE_UID) -> dict:
     datasource = {"type": "loki", "uid": uid}
-    selector = '{job="honeypot-lab", honeypot_lab="1"} | json | __error__=""'
+    selector = STREAM_SELECTOR
     panels = [
         {
             "id": 1,
@@ -57,12 +60,12 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
             "targets": [{"refId": "A", "expr": selector}],
         },
     ]
-    return {"uid": DASHBOARD_UID, "title": "Honeypot Lab", "schemaVersion": 39, "version": 1, "refresh": "15s", "time": {"from": "now-6h", "to": "now"}, "panels": panels}
+    return {"uid": DASHBOARD_UID, "title": "Honeypot", "schemaVersion": 39, "version": 1, "refresh": "15s", "time": {"from": "now-6h", "to": "now"}, "panels": panels}
 
 
 def _rule(uid=DATASOURCE_UID) -> dict:
     expr = ('topk(100, sum by (sensor_host, honeypot, dest_ip, dest_port, source_ip, source_hostname, protocol, action, login, status) '
-            '(count_over_time({job="honeypot-lab", honeypot_lab="1"} | json | __error__="" [1m])))')
+            f'(count_over_time({STREAM_SELECTOR} [1m])))')
     return {
         "apiVersion": 1,
         "groups": [
@@ -103,7 +106,7 @@ def write_provisioning(output: Path, uid=DATASOURCE_UID) -> list[Path]:
     output.mkdir(parents=True, exist_ok=True)
     files = {
         "dashboard.json": _dashboard(uid),
-        "dashboards.yaml": {"apiVersion": 1, "providers": [{"name": "honeypot-lab", "folder": "Honeypots", "type": "file", "disableDeletion": True, "editable": True, "options": {"path": "/var/lib/grafana/dashboards/honeypot-lab"}}]},
+        "dashboards.yaml": {"apiVersion": 1, "providers": [{"name": "honeypot", "folder": "Honeypots", "type": "file", "disableDeletion": True, "editable": True, "options": {"path": "/var/lib/grafana/dashboards/honeypot"}}]},
         "datasource.yaml": {"apiVersion": 1, "datasources": [{"name": "Honeypot Loki", "type": "loki", "uid": uid, "access": "proxy", "url": "http://127.0.0.1:3100", "editable": False}]},
         "alert-rules.yaml": _rule(uid),
     }

@@ -7,19 +7,19 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 cd "$(dirname "$0")/.."
-home=/opt/honeypot-lab
-config=/etc/honeypot-lab
-state=/var/lib/honeypot-lab
-if ! id honeypot-lab >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir "$state" --shell /usr/sbin/nologin honeypot-lab
+home=/opt/honeypot
+config=/etc/honeypot
+state=/var/lib/honeypot
+if ! id honeypot >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$state" --shell /usr/sbin/nologin honeypot
 fi
-if ! id honeypot-lab-tunnel >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin honeypot-lab-tunnel
+if ! id honeypot-tunnel >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin honeypot-tunnel
 fi
 install -d -m 0755 "$home"
-install -d -m 0750 -o root -g honeypot-lab "$config"
-install -d -m 0750 -o root -g honeypot-lab-tunnel "$config/ssh"
-install -d -m 0700 -o honeypot-lab -g honeypot-lab "$state"
+install -d -m 0750 -o root -g honeypot "$config"
+install -d -m 0750 -o root -g honeypot-tunnel "$config/ssh"
+install -d -m 0700 -o honeypot -g honeypot "$state"
 if [ ! -x "$home/venv/bin/python" ]; then
     python3 -m venv "$home/venv"
 fi
@@ -27,11 +27,12 @@ fi
 build=$(mktemp -d)
 trap 'rm -rf -- "$build"' EXIT
 install -m 0644 pyproject.toml "$build/"
-install -d -m 0755 "$build/honeypot_lab"
-install -m 0644 honeypot_lab/*.py "$build/honeypot_lab/"
-install -m 0644 honeypot_lab/alloy.alloy "$build/honeypot_lab/"
+install -d -m 0755 "$build/honeypot"
+install -m 0644 honeypot/*.py "$build/honeypot/"
+install -m 0644 honeypot/alloy.alloy "$build/honeypot/"
 "$home/venv/bin/python" -m pip install --force-reinstall "$build"
-install -m 0644 deploy/honeypot-lab.service deploy/honeypot-lab-tunnel.service /etc/systemd/system/
-ln -sfn "$home/venv/bin/honeypot-lab" /usr/local/bin/honeypot-lab
+install -m 0644 deploy/honeypot.service deploy/honeypot-tunnel.service /etc/systemd/system/
+ln -sfn "$home/venv/bin/honeypot" /usr/local/bin/honeypot
 systemctl daemon-reload
-printf '%s\n' 'Installed. Run sudo honeypot-lab tui, then sudo systemctl enable --now honeypot-lab.'
+sh deploy/migrate-installation.sh
+printf '%s\n' 'Installed. Run sudo honeypot tui, then sudo systemctl enable --now honeypot.'

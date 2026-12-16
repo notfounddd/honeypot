@@ -1,16 +1,16 @@
 # Комплект мониторинга Honeypot
 
-Этот архив предназначен для Ubuntu B, где работают Grafana и Loki. Для установки достаточно файлов из архива и доступа к APT-репозиториям. Скачай `honeypot-monitoring-v0.3.2.tar.gz` со страницы релиза, войдя в GitHub, и перенеси его на сервер.
+Этот архив предназначен для Ubuntu B, где работают Grafana и Loki. Для установки достаточно файлов из архива и доступа к APT-репозиториям. Скачай `honeypot-monitoring-v0.4.0.tar.gz` со страницы релиза, войдя в GitHub, и перенеси его на сервер.
 
 ## Установка на чистую Ubuntu
 
 ```bash
-tar -xzf honeypot-monitoring-v0.3.2.tar.gz
+tar -xzf honeypot-monitoring-v0.4.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
-Скрипт установит Grafana, Loki и OpenSSH Server, включит автозапуск служб и добавит дашборд **Honeypot Lab** и правило оповещения. Loki хранит журналы в `/var/lib/loki` в течение 7 дней. Grafana и Loki слушают на `127.0.0.1:3000` и `127.0.0.1:3100` соответственно.
+Скрипт установит Grafana, Loki и OpenSSH Server, включит автозапуск служб и добавит дашборд **Honeypot** и правило оповещения. Loki хранит журналы в `/var/lib/loki` в течение 7 дней. Grafana и Loki слушают на `127.0.0.1:3000` и `127.0.0.1:3100` соответственно.
 
 На рабочем компьютере открой доступ к Grafana через SSH. Вставь команду одной строкой в Bash или PowerShell.
 
@@ -18,7 +18,7 @@ sudo sh install.sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
-Открой [дашборд Honeypot Lab](http://127.0.0.1:13000/d/honeypot-lab). Логин — `admin`. На сервере Ubuntu B командой ниже можно посмотреть пароль, сгенерированный при установке:
+Открой [дашборд Honeypot](http://127.0.0.1:13000/d/honeypot). Логин — `admin`. На сервере Ubuntu B командой ниже можно посмотреть пароль, сгенерированный при установке:
 
 ```bash
 sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env

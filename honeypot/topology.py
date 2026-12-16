@@ -6,10 +6,10 @@ from pathlib import Path
 
 from .config import pool_addresses
 
-NAMESPACE = "honeypot-lab"
-HOST_LINK = "hplab-host"
-DECOY_LINK = "hplab-decoy"
-STATE = Path("/run/honeypot-lab")
+NAMESPACE = "honeypot"
+HOST_LINK = "honeypot-host"
+DECOY_LINK = "honeypot-decoy"
+STATE = Path("/run/honeypot")
 MARKER = STATE / "namespace"
 NETNS = Path("/run/netns") / NAMESPACE
 

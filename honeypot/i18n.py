@@ -3,7 +3,6 @@
 DEFAULT_LANGUAGE = "en"
 
 _RU = {
-    "Honeypot Lab": "Лаборатория Honeypot",
     "Network settings": "Настройки сети",
     "Add honeypot": "Добавить ловушку",
     "Save and exit": "Сохранить и выйти",
@@ -28,7 +27,7 @@ _RU = {
     "Loki service port on the SSH server": "Порт Loki на SSH-сервере",
     "Known hosts file": "Файл проверенных SSH-хостов",
     "Private key file": "Файл закрытого SSH-ключа",
-    "Run sudo honeypot-lab tunnel-keygen, then add a verified server host key to the known_hosts file.": "Выполните sudo honeypot-lab tunnel-keygen и добавьте проверенный ключ SSH-сервера в known_hosts.",
+    "Run sudo honeypot tunnel-keygen, then add a verified server host key to the known_hosts file.": "Выполните sudo honeypot tunnel-keygen и добавьте проверенный ключ SSH-сервера в known_hosts.",
     "Network mode": "Режим сети",
     "isolated": "изолированная сеть",
     "existing": "готовый интерфейс",
@@ -38,6 +37,7 @@ _RU = {
     "Add reserved IPv4 aliases to a Linux interface": "Добавить выделенные IPv4-адреса на интерфейс Linux",
     "Isolated IPv4 subnet in CIDR notation": "Изолированная IPv4-подсеть в формате CIDR",
     "Linux ingress interface": "Входящий сетевой интерфейс Linux",
+    "Use free IPs and ports. Administrative SSH often uses port 22.": "Используйте свободные IP и порты. SSH для управления часто занимает порт 22.",
     "Prefix for the reserved aliases": "Префикс выделенных адресов",
     "Resolve source hostname using system DNS?": "Определять имя источника через DNS системы?",
     "Yes": "Да",

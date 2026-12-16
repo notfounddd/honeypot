@@ -1,4 +1,4 @@
-# Honeypot Lab
+# Honeypot
 
 [English](README.en.md) | Русский
 
@@ -13,15 +13,15 @@ Honeypot запускает несколько сетевых приманок �
 
 ### 1. Ubuntu B — установи Grafana и Loki
 
-Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.3.2.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.2/honeypot-monitoring-v0.3.2.tar.gz)
+Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.4.0.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.4.0/honeypot-monitoring-v0.4.0.tar.gz)
 
 ```bash
-tar -xzf honeypot-monitoring-v0.3.2.tar.gz
+tar -xzf honeypot-monitoring-v0.4.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
-Установщик поставит Grafana, Loki и OpenSSH Server, включит автозапуск и добавит дашборд **Honeypot Lab** с правилом оповещения. Loki и Grafana будут слушать на `127.0.0.1:3100` и `127.0.0.1:3000` соответственно. [Инструкция комплекта мониторинга](deploy/monitoring/README.md)
+Установщик поставит Grafana, Loki и OpenSSH Server, включит автозапуск и добавит дашборд **Honeypot** с правилом оповещения. Loki и Grafana будут слушать на `127.0.0.1:3100` и `127.0.0.1:3000` соответственно. [Инструкция комплекта мониторинга](deploy/monitoring/README.md)
 
 ### 2. Ubuntu A — установи Honeypot и Alloy
 
@@ -38,19 +38,19 @@ echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stab
 sudo apt update
 sudo apt install -y alloy
 
-git clone --branch v0.3.2 https://github.com/notfounddd/honeypot.git
+git clone --branch v0.4.0 https://github.com/notfounddd/honeypot.git
 cd honeypot
 sudo sh deploy/install.sh
 ```
 
-Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.3.2](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2)
+Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.4.0](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0)
 
 На чистой Ubuntu A загрузи пример с двумя ловушками и создай выделенный ключ для туннеля:
 
 ```bash
-sudo install -o root -g honeypot-lab -m 0640 \
-  deploy/example.json /etc/honeypot-lab/config.json
-sudo honeypot-lab tunnel-keygen
+sudo install -o root -g honeypot -m 0640 \
+  deploy/example.json /etc/honeypot/config.json
+sudo honeypot tunnel-keygen
 ```
 
 ### 3. Настрой SSH-туннель от Ubuntu A до Ubuntu B
@@ -69,8 +69,8 @@ curl -fsS --max-time 5 http://127.0.0.1:3100/ready
 **На Ubuntu A** скопируй публичный ключ датчика и запомни его отпечаток.
 
 ```bash
-sudo cat /etc/honeypot-lab/ssh/id_ed25519.pub
-sudo ssh-keygen -lf /etc/honeypot-lab/ssh/id_ed25519.pub
+sudo cat /etc/honeypot/ssh/id_ed25519.pub
+sudo ssh-keygen -lf /etc/honeypot/ssh/id_ed25519.pub
 ```
 
 **На Ubuntu B** открой файл ключей того же пользователя, которого показала команда `whoami`.
@@ -86,7 +86,7 @@ nano ~/.ssh/authorized_keys
 Добавь строку с ключом датчика, сохранив остальные записи. Подставь полный публичный ключ с Ubuntu A вместо части от `ssh-ed25519` до конца строки. Если этот ключ уже есть в файле, добавь префикс к его существующей строке. Префикс разрешает локальный проброс только до Loki на `127.0.0.1:3100`.
 
 ```text
-restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-lab-tunnel
+restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-tunnel
 ```
 
 Сверь отпечаток ключа с выводом на Ubuntu A.
@@ -101,13 +101,13 @@ ssh-keygen -lf ~/.ssh/authorized_keys
 sudo cat /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-**На Ubuntu A** открой `sudoedit /etc/honeypot-lab/ssh/known_hosts` и добавь строку `MONITOR_IP ssh-ed25519 AAAA...` с реальным IP Ubuntu B и ключом из её консоли. В команде проверки ниже подставь тот же IP. Для нестандартного SSH-порта используй `[MONITOR_IP]:порт` и в записи, и в аргументе `-F`.
+**На Ubuntu A** открой `sudoedit /etc/honeypot/ssh/known_hosts` и добавь строку `MONITOR_IP ssh-ed25519 AAAA...` с реальным IP Ubuntu B и ключом из её консоли. В команде проверки ниже подставь тот же IP. Для нестандартного SSH-порта используй `[MONITOR_IP]:порт` и в записи, и в аргументе `-F`.
 
 ```bash
-sudo ssh-keygen -F 'MONITOR_IP' -f /etc/honeypot-lab/ssh/known_hosts
+sudo ssh-keygen -F 'MONITOR_IP' -f /etc/honeypot/ssh/known_hosts
 ```
 
-**На Ubuntu A** открой `sudo honeypot-lab tui`, выбери **SSH-туннель** и включи его.
+**На Ubuntu A** открой `sudo honeypot tui`, выбери **SSH-туннель** и включи его.
 
 | Поле | Значение |
 |---|---|
@@ -121,9 +121,9 @@ sudo ssh-keygen -F 'MONITOR_IP' -f /etc/honeypot-lab/ssh/known_hosts
 Выбери **Сохранить изменения**, затем **Сохранить и настроить отправку в Loki**. На Ubuntu A проверь состояние туннеля и создай событие методом `HEAD` на HTTP-приманке из примера.
 
 ```bash
-sudo systemctl enable --now honeypot-lab alloy
-systemctl is-enabled honeypot-lab-tunnel
-systemctl is-active honeypot-lab-tunnel alloy honeypot-lab
+sudo systemctl enable --now honeypot alloy
+systemctl is-enabled honeypot-tunnel
+systemctl is-active honeypot-tunnel alloy honeypot
 curl -fsS --max-time 5 http://127.0.0.1:13100/ready
 curl -fsSI --max-time 5 http://10.77.31.2/
 ```
@@ -132,7 +132,7 @@ curl -fsSI --max-time 5 http://10.77.31.2/
 
 ```bash
 curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
-  --data-urlencode 'query={job="honeypot-lab",honeypot="linux-web",protocol="http"} | json | method="HEAD"' \
+  --data-urlencode 'query={job="honeypot",honeypot="linux-web",protocol="http"} | json | method="HEAD"' \
   --data-urlencode 'since=5m' \
   --data-urlencode 'limit=5' \
   | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["data"]["result"], indent=2))'
@@ -144,7 +144,7 @@ curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
 
 ```bash
 # Ubuntu A
-sudo journalctl -u honeypot-lab-tunnel -u alloy -n 50 --no-pager
+sudo journalctl -u honeypot-tunnel -u alloy -n 50 --no-pager
 
 # Ubuntu B
 sudo journalctl -u ssh -n 30 --no-pager
@@ -165,7 +165,7 @@ sudo journalctl -u ssh -n 30 --no-pager
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
-Войди как `admin`, выбери **Last 5 minutes** и найди тестовое событие. [Дашборд Honeypot Lab](http://127.0.0.1:13000/d/honeypot-lab)
+Войди как `admin`, выбери **Last 5 minutes** и найди тестовое событие. [Дашборд Honeypot](http://127.0.0.1:13000/d/honeypot)
 
 Начальный пароль для `admin` можно посмотреть **на Ubuntu B**:
 
@@ -176,7 +176,7 @@ sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
 Если Loki не отвечает или событие не появилось, проверь службы **на Ubuntu A**:
 
 ```bash
-sudo journalctl -u honeypot-lab-tunnel -u alloy -u honeypot-lab -n 50 --no-pager
+sudo journalctl -u honeypot-tunnel -u alloy -u honeypot -n 50 --no-pager
 ```
 
 ## Установка на Linux
@@ -186,13 +186,13 @@ sudo journalctl -u honeypot-lab-tunnel -u alloy -u honeypot-lab -n 50 --no-pager
 ```bash
 sudo apt-get install python3 python3-venv iproute2 util-linux openssh-client
 sudo sh deploy/install.sh
-sudo honeypot-lab tui
-sudo systemctl enable --now honeypot-lab
+sudo honeypot tui
+sudo systemctl enable --now honeypot
 ```
 
 В TUI можно выбрать язык интерфейса **Русский** или **English**. Открой **Network settings**, затем **Add honeypot**. Укажи IP вручную или прими следующий свободный адрес из выделенного пула. Для одной ловушки можно добавить несколько сервисов. **Save and restart decoys** сохраняет конфигурацию и применяет её. Для SSH, FTP и Telnet нужны тестовые логин и пароль. HTTP поддерживает анонимный доступ или Basic Auth.
 
-`deploy/example.json` содержит два примера для изолированного пула. На чистой установке его можно скопировать через `sudo install -o root -g honeypot-lab -m 0640 deploy/example.json /etc/honeypot-lab/config.json`. Проверь конфигурацию командой `sudo honeypot-lab check`. Для журнала используй `journalctl -f -u honeypot-lab -o cat`.
+`deploy/example.json` содержит два примера для изолированного пула. На чистой установке его можно скопировать через `sudo install -o root -g honeypot -m 0640 deploy/example.json /etc/honeypot/config.json`. Проверь конфигурацию командой `sudo honeypot check`. Для журнала используй `journalctl -f -u honeypot -o cat`.
 
 ## Сеть
 
@@ -202,37 +202,41 @@ sudo systemctl enable --now honeypot-lab
 | **Existing** | Использует ровно те IPv4-адреса, которые уже назначены выбранному Linux-интерфейсу. |
 | **Managed** | Назначает указанные IPv4-адреса выбранному Linux-интерфейсу и удаляет свои адреса при остановке. Для этого нужны адреса, выделенные под ловушки в твоём сегменте. |
 
-Для внешнего доступа к **Isolated** настрой на тестовом клиенте или шлюзе маршрут к пулу через Ubuntu. На Ubuntu разреши пересылку только между тестовой сетью и пулом, а внутри `honeypot-lab` добавь обратный маршрут к тестовой сети через адрес стороны Ubuntu. На свежей установке пул доступен с хоста Ubuntu. В режиме **Existing** или **Managed** проверь wildcard-слушатели на хосте. Например, настоящий SSH на `0.0.0.0:22` уже занимает порт 22 на всех адресах основного сетевого пространства.
+Для внешнего доступа к **Isolated** настрой на тестовом клиенте или шлюзе маршрут к пулу через Ubuntu. На Ubuntu разреши пересылку только между тестовой сетью и пулом, а внутри `honeypot` добавь обратный маршрут к тестовой сети через адрес стороны Ubuntu. На свежей установке пул доступен с хоста Ubuntu. В режиме **Existing** или **Managed** проверь wildcard-слушатели на хосте. Например, настоящий SSH на `0.0.0.0:22` уже занимает порт 22 на всех адресах основного сетевого пространства.
+
+В режиме **Managed** на одном интерфейсе можно назначить несколько адресов и использовать на них одинаковый порт, если он свободен. После применения проверь адреса командой `ip -br -4 addr show dev ИНТЕРФЕЙС`, слушатели — `sudo ss -ltnp`, конфликтующие порты — `sudo journalctl -u honeypot -n 50 --no-pager`. Если часть портов занята, остальные слушатели и добавленные IP продолжают работать. Для SSH-приманки на хосте с системным SSH на порту 22 выбери свободный порт, например 2222.
+
+При обновлении с v0.3.x установщик переносит конфигурацию и ключи в `/etc/honeypot` и переводит службы на новые имена. На сервере Grafana повторно запусти установку мониторинга в режиме `--provision-only`, чтобы обновить дашборд.
 
 Профили Linux и Windows влияют на представление сервисов, например на SSH-баннер, HTTP Server и ответ FTP SYST. Сетевой стек остаётся Linux. SSH и Telnet могут подтвердить тестовый вход и показать приветствие. FTP поддерживает диалог авторизации без файловых операций.
 
 ## Loki, Grafana и Alerting
 
-Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.3.2.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.3.2) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
+Для отдельного сервера мониторинга скачай архив `honeypot-monitoring-v0.4.0.tar.gz` из Assets релиза. Архив содержит установщик Grafana, Loki и дашборда. [Релиз](https://github.com/notfounddd/honeypot/releases/tag/v0.4.0) · [Инструкция для сервера мониторинга](deploy/monitoring/README.md)
 
 ### Ловушки и удалённый Loki
 
 На машине с ловушками установи Grafana Alloy из официального репозитория пакетов Grafana. В TUI открой **SSH-туннель** (**SSH tunnel**), включи его и укажи адрес, пользователя и порт SSH-сервера, локальный порт и адрес Loki со стороны SSH-сервера. Если Loki слушает на самом SSH-сервере, оставь `127.0.0.1:3100` в качестве удалённой цели. Локальный порт по умолчанию — `13100`. Имя пользователя и пароль Loki в URL не указывай.
 
 ```bash
-sudo honeypot-lab tunnel-keygen
+sudo honeypot tunnel-keygen
 ```
 
-Добавь публичный ключ, который выводит команда, в `authorized_keys` выбранного SSH-пользователя на сервере мониторинга. Закрепи проверенный ключ самого сервера в `/etc/honeypot-lab/ssh/known_hosts` на датчике. Для нестандартного SSH-порта используй имя `[monitor-host]:порт` в записи `known_hosts`. Служба проверяет ключ сервера при каждом подключении.
+Добавь публичный ключ, который выводит команда, в `authorized_keys` выбранного SSH-пользователя на сервере мониторинга. Закрепи проверенный ключ самого сервера в `/etc/honeypot/ssh/known_hosts` на датчике. Для нестандартного SSH-порта используй имя `[monitor-host]:порт` в записи `known_hosts`. Служба проверяет ключ сервера при каждом подключении.
 
 Для отдельного SSH-пользователя можно ограничить ключ для туннеля до Loki:
 
 ```text
-restrict,port-forwarding,permitopen="127.0.0.1:3100" ssh-ed25519 AAAA... honeypot-lab-tunnel
+restrict,port-forwarding,permitopen="127.0.0.1:3100" ssh-ed25519 AAAA... honeypot-tunnel
 ```
 
-В TUI нажми **Сохранить и настроить отправку в Loki** (**Save and apply Loki delivery**). Программа настроит Alloy на локальный конец туннеля и включит `honeypot-lab-tunnel.service`. Systemd запускает туннель после перезагрузки и повторяет попытку через 5 секунд после завершения SSH. Для SSH используется выделенный ключ.
+В TUI нажми **Сохранить и настроить отправку в Loki** (**Save and apply Loki delivery**). Программа настроит Alloy на локальный конец туннеля и включит `honeypot-tunnel.service`. Systemd запускает туннель после перезагрузки и повторяет попытку через 5 секунд после завершения SSH. Для SSH используется выделенный ключ.
 
 Прямой URL до Loki по-прежнему поддерживается, когда машине доступен HTTPS или локальный endpoint.
 
 ```bash
-sudo systemctl status honeypot-lab-tunnel
-journalctl -u honeypot-lab-tunnel -u alloy -f
+sudo systemctl status honeypot-tunnel
+journalctl -u honeypot-tunnel -u alloy -f
 ```
 
 На сервере Grafana подключи тот же Loki как источник данных. Чтобы установить дашборд и правило в существующую Grafana, используй UID её Loki-источника:
@@ -241,7 +245,7 @@ journalctl -u honeypot-lab-tunnel -u alloy -f
 sudo sh deploy/install-monitoring.sh --grafana-only YOUR_LOKI_DATASOURCE_UID
 ```
 
-Из **Explore** поток можно проверить запросом `{job="honeypot-lab"}`. Метка `sensor_host` содержит имя машины Alloy для различения источников. Машине с ловушками требуется доступ к Loki, а серверу Grafana — доступ к тому же Loki для чтения.
+Из **Explore** поток можно проверить запросом `{job="honeypot"}`. Метка `sensor_host` содержит имя машины Alloy для различения источников. Машине с ловушками требуется доступ к Loki, а серверу Grafana — доступ к тому же Loki для чтения.
 
 ### Всё на одном хосте
 
@@ -251,7 +255,7 @@ sudo sh deploy/install-monitoring.sh --grafana-only YOUR_LOKI_DATASOURCE_UID
 sudo sh deploy/install-monitoring.sh
 ```
 
-Инсталлятор добавляет отдельный поток Alloy, дашборд **Honeypot Lab** и правило **Honeypot inbound activity**. Дашборд показывает события по времени, топ IP, результаты входов и журнал. Правило проверяется каждые 10 секунд, объединяет одинаковые события в минутном окне и обрабатывает до 100 групп за одну оценку. Для доставки за пределы Grafana создай Contact point и маршрут уведомлений в Grafana Alerting.
+Инсталлятор добавляет отдельный поток Alloy, дашборд **Honeypot** и правило **Honeypot inbound activity**. Дашборд показывает события по времени, топ IP, результаты входов и журнал. Правило проверяется каждые 10 секунд, объединяет одинаковые события в минутном окне и обрабатывает до 100 групп за одну оценку. Для доставки за пределы Grafana создай Contact point и маршрут уведомлений в Grafana Alerting.
 
 В журналах есть время, имя и профиль ловушки, IP и порты обеих сторон, протокол, тип события, результат и имя пользователя при наличии. PTR-имя источника появляется, когда его может получить системный резолвер приманки. PTR — подсказка, а не идентификатор устройства. При отдельном namespace DNS должен быть доступен из этого namespace или имя должно присутствовать в локальном файле hosts. Для диагностики полезны ICMP type/code, TCP-флаги, размер IP-пакета, MAC из ARP и HTTP-метод. Пароли, содержимое запросов и сетевые пакеты целиком в Loki не отправляются.
 

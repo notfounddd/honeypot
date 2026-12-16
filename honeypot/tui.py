@@ -1,6 +1,7 @@
 import curses
 import ipaddress
 import subprocess
+import textwrap
 
 from .config import (
     DEFAULT_LOKI_URL, PERSONAS, PORTS, load, loki_push_url, pool_addresses,
@@ -11,6 +12,31 @@ from .i18n import DEFAULT_LANGUAGE, translate
 
 class Cancel(Exception):
     pass
+
+
+# Five-row lettering for the title and three-row lettering for the credit.
+_TITLE_GLYPHS = {
+    "H": ("#   #", "#   #", "#####", "#   #", "#   #"),
+    "O": ("#####", "#   #", "#   #", "#   #", "#####"),
+    "N": ("#   #", "##  #", "# # #", "#  ##", "#   #"),
+    "E": ("#####", "#    ", "#### ", "#    ", "#####"),
+    "Y": ("#   #", "#   #", " ### ", "  #  ", "  #  "),
+    "P": ("#### ", "#   #", "#### ", "#    ", "#    "),
+    "T": ("#####", "  #  ", "  #  ", "  #  ", "  #  "),
+}
+_CREDIT_GLYPHS = {
+    "N": ("# #", "###", "# #"), "O": ("###", "# #", "###"),
+    "T": ("###", " # ", " # "), "D": ("## ", "# #", "## "),
+    "&": ("## ", " # ", "## "), " ": ("   ", "   ", "   "),
+    "C": ("###", "#  ", "###"), "E": ("###", "## ", "###"),
+    "X": ("# #", " # ", "# #"),
+}
+_CREDIT = "create by notddd & codex"
+
+
+def _lettering(word, glyphs):
+    rows = len(next(iter(glyphs.values())))
+    return [" ".join(glyphs[letter][row] for letter in word) for row in range(rows)]
 
 
 class Screen:
@@ -25,18 +51,41 @@ class Screen:
         if 0 <= row < height - 1 and width > 3:
             self.window.addnstr(row, 2, value, width - 3, attr)
 
-    def menu(self, title, choices):
+    def centered(self, row, value, attr=0):
+        width = self.window.getmaxyx()[1]
+        self.put(row, " " * max(0, (width - 4 - len(value)) // 2) + value, attr)
+
+    def menu(self, title, choices, *, main=False):
         title = translate(self.language, title)
         choices = [translate(self.language, choice) for choice in choices]
         cursor = 0
         while True:
             self.window.erase()
-            self.put(1, title, curses.A_BOLD)
-            lines = max(1, self.window.getmaxyx()[0] - 6)
+            height, width = self.window.getmaxyx()
+            title_row, first_row = 1, 3
+            if main and height >= 24 and width >= 64:
+                art = _lettering("HONEYPOT", _TITLE_GLYPHS) + _lettering("NOTDDD & CODEX", _CREDIT_GLYPHS)
+                for row, line in enumerate(art):
+                    # Alternate characters give the lettering a dense, terminal-friendly fill.
+                    line = "".join(("%" if (col + row) % 2 else "#") if char == "#" else char
+                                   for col, char in enumerate(line))
+                    self.centered(row, line, curses.A_BOLD)
+                self.centered(len(art), _CREDIT)
+                title_row, first_row = len(art) + 2, len(art) + 4
+            elif main and height >= 12 and width >= 28:
+                self.centered(0, _CREDIT)
+                title_row, first_row = 2, 4
+            elif main and height >= 12 and width >= 12:
+                credit_lines = textwrap.wrap(_CREDIT, width=width - 3)
+                for row, line in enumerate(credit_lines):
+                    self.put(row, line)
+                title_row, first_row = len(credit_lines) + 1, len(credit_lines) + 3
+            self.put(title_row, title, curses.A_BOLD)
+            lines = max(1, height - first_row - 3)
             start = max(0, cursor - lines + 1)
             for idx, label in enumerate(choices[start:start + lines], start):
-                self.put(idx - start + 3, label, curses.A_REVERSE if idx == cursor else 0)
-            self.put(lines + 4, translate(self.language, "Up/Down: move   Enter: select   Esc: back"))
+                self.put(idx - start + first_row, label, curses.A_REVERSE if idx == cursor else 0)
+            self.put(height - 2, translate(self.language, "Up/Down: move   Enter: select   Esc: back"))
             self.window.refresh()
             key = self.window.get_wch()
             if key in (curses.KEY_UP, "k"):
@@ -48,7 +97,7 @@ class Screen:
             elif key == "\x1b":
                 raise Cancel
 
-    def field(self, prompt, default="", *, secret=False):
+    def field(self, prompt, default="", *, secret=False, hint=None):
         prompt = translate(self.language, prompt)
         value = ""
         initial = translate(self.language, "existing value") if secret and default else str(default)
@@ -57,11 +106,13 @@ class Screen:
             while True:
                 self.window.erase()
                 self.put(1, prompt, curses.A_BOLD)
-                hint = translate(
+                entry_hint = translate(
                     self.language,
                     "Enter keeps [{initial}]  |  Ctrl-U clears and uses empty value  |  Esc cancels",
                 ).format(initial=initial)
-                self.put(2, hint)
+                self.put(2, entry_hint)
+                if hint:
+                    self.put(3, translate(self.language, hint))
                 width = max(1, self.window.getmaxyx()[1] - 6)
                 shown = ("*" * len(value) if secret else value)[-width:]
                 self.put(4, "> " + shown)
@@ -138,7 +189,10 @@ def edit_network(ui, config):
         pool_addresses(cidr)
         updated["pool"] = cidr
     else:
-        updated["interface"] = ui.field("Linux ingress interface", config.get("interface", ""))
+        updated["interface"] = ui.field(
+            "Linux ingress interface", config.get("interface", ""),
+            hint="Use free IPs and ports. Administrative SSH often uses port 22.",
+        )
         if mode == "managed":
             updated["prefix_length"] = int(ui.field("Prefix for the reserved aliases", config.get("prefix_length", 32)))
     updated["resolve_hostname"] = ui.menu("Resolve source hostname using system DNS?", ["Yes", "No"]) == 0
@@ -212,8 +266,8 @@ def edit(path):
             options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  ({len(host['services'])} {translate(ui.language, 'services')})"
                            for host in config["hosts"])
             try:
-                title = f"{translate(ui.language, 'Honeypot Lab')}  |  {translate(ui.language, config['network_mode'])}  |  {message}"
-                choice = ui.menu(title, options)
+                title = f"Honeypot  |  {translate(ui.language, config['network_mode'])}  |  {message}"
+                choice = ui.menu(title, options, main=True)
                 if choice == 0:
                     config = edit_network(ui, config)
                 elif choice == 1:
@@ -255,7 +309,7 @@ def edit(path):
 
     choice = curses.wrapper(session)
     if choice == 6:
-        subprocess.run(["systemctl", "restart", "honeypot-lab.service"], check=True)
+        subprocess.run(["systemctl", "restart", "honeypot.service"], check=True)
     elif choice == 7:
         from .collector import apply_delivery
         apply_delivery(config)

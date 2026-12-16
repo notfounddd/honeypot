@@ -1,18 +1,18 @@
-loki.source.journal "honeypot_lab" {
-  matches = "_SYSTEMD_UNIT=honeypot-lab.service"
+loki.source.journal "honeypot" {
+  matches = "_SYSTEMD_UNIT=honeypot.service"
   max_age = "24h"
   labels = {
-    job = "honeypot-lab",
+    job = "honeypot",
     sensor_host = constants.hostname,
   }
-  forward_to = [loki.process.honeypot_lab.receiver]
+  forward_to = [loki.process.honeypot.receiver]
 }
 
-loki.process "honeypot_lab" {
+loki.process "honeypot" {
   stage.json {
     drop_malformed = true
     expressions = {
-      marker = "honeypot_lab",
+      marker = "honeypot_event",
       honeypot = "honeypot",
       host_os = "host_os",
       source_ip = "source_ip",
@@ -51,7 +51,7 @@ loki.process "honeypot_lab" {
 
   stage.template {
     source = "sanitized"
-    template = "{{ dict \"honeypot_lab\" \"1\" \"honeypot\" .honeypot \"host_os\" .host_os \"source_ip\" .source_ip \"source_hostname\" .source_hostname \"source_port\" .source_port \"dest_ip\" .dest_ip \"dest_port\" .dest_port \"protocol\" .protocol \"action\" .action \"login\" .login \"status\" .status \"transport\" .transport \"sensor\" .sensor \"tcp_flags\" .tcp_flags \"icmp_type\" .icmp_type \"icmp_code\" .icmp_code \"packet_bytes\" .packet_bytes \"source_mac\" .source_mac \"method\" .method | toJson }}"
+    template = "{{ dict \"honeypot_event\" \"1\" \"honeypot\" .honeypot \"host_os\" .host_os \"source_ip\" .source_ip \"source_hostname\" .source_hostname \"source_port\" .source_port \"dest_ip\" .dest_ip \"dest_port\" .dest_port \"protocol\" .protocol \"action\" .action \"login\" .login \"status\" .status \"transport\" .transport \"sensor\" .sensor \"tcp_flags\" .tcp_flags \"icmp_type\" .icmp_type \"icmp_code\" .icmp_code \"packet_bytes\" .packet_bytes \"source_mac\" .source_mac \"method\" .method | toJson }}"
   }
 
   stage.output {
@@ -60,15 +60,15 @@ loki.process "honeypot_lab" {
 
   stage.static_labels {
     values = {
-      honeypot_lab = "1",
+      honeypot_event = "1",
     }
   }
 
-  forward_to = [loki.write.honeypot_lab.receiver]
+  forward_to = [loki.write.honeypot.receiver]
 }
 
-loki.write "honeypot_lab" {
+loki.write "honeypot" {
   endpoint {
-    url = __HONEYPOT_LAB_LOKI_URL__
+    url = __HONEYPOT_LOKI_URL__
   }
 }

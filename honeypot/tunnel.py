@@ -10,8 +10,8 @@ DIRECTORY = DEFAULT_PATH.parent / "ssh"
 IDENTITY = DIRECTORY / "id_ed25519"
 KNOWN_HOSTS = DIRECTORY / "known_hosts"
 APPLIED = DIRECTORY / "tunnel.json"
-SERVICE = "honeypot-lab-tunnel.service"
-ACCOUNT = "honeypot-lab-tunnel"
+SERVICE = "honeypot-tunnel.service"
+ACCOUNT = "honeypot-tunnel"
 
 
 def _account():
@@ -36,7 +36,7 @@ def _install(path, data, uid, gid, mode):
 
 def keygen():
     if os.geteuid() != 0:
-        raise PermissionError("Run sudo honeypot-lab tunnel-keygen")
+        raise PermissionError("Run sudo honeypot tunnel-keygen")
     if not DIRECTORY.is_dir():
         raise FileNotFoundError("Run deploy/install.sh to install the tunnel service first")
     account = _account()
@@ -63,7 +63,7 @@ def _known_host(settings):
 
 def _preflight(settings):
     if not IDENTITY.is_file():
-        raise FileNotFoundError("Generate the SSH identity with sudo honeypot-lab tunnel-keygen")
+        raise FileNotFoundError("Generate the SSH identity with sudo honeypot tunnel-keygen")
     if not KNOWN_HOSTS.is_file() or subprocess.run(
         ["ssh-keygen", "-F", _known_host(settings), "-f", str(KNOWN_HOSTS)],
         stdout=subprocess.DEVNULL, check=False,

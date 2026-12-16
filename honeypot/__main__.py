@@ -42,7 +42,7 @@ def main():
             from .topology import namespace_up
             namespace_up(config)
         elif args.command == "run" and (args.service_user or config["network_mode"] == "isolated"):
-            command = [sys.executable, "-m", "honeypot_lab", "--config",
+            command = [sys.executable, "-m", "honeypot", "--config",
                        str(args.config.resolve()), "_run-in-namespace"]
             if args.service_user:
                 capabilities = "-all,+net_raw,+net_bind_service"

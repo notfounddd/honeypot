@@ -19,6 +19,6 @@ if [ "$#" -gt 1 ] || { [ -n "$existing_uid" ] && [ "$grafana_only" != true ]; };
 fi
 
 if [ "$grafana_only" = false ]; then
-    honeypot-lab collector-apply
+    honeypot collector-apply
 fi
 exec sh deploy/monitoring/install.sh --provision-only "$@"

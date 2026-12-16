@@ -8,33 +8,36 @@ from pathlib import Path
 from .config import DEFAULT_LOKI_URL, loki_push_url, validate_tunnel
 
 ALLOY_CONFIG = Path("/etc/alloy/config.alloy")
-LOCK = Path("/run/lock/honeypot-lab-alloy.lock")
-DELIVERY_LOCK = Path("/run/lock/honeypot-lab-delivery.lock")
-BEGIN = "// BEGIN HONEYPOT LAB"
-END = "// END HONEYPOT LAB"
-TOKEN = "__HONEYPOT_LAB_LOKI_URL__"
+LOCK = Path("/run/lock/honeypot-alloy.lock")
+DELIVERY_LOCK = Path("/run/lock/honeypot-delivery.lock")
+BEGIN = "// BEGIN HONEYPOT"
+END = "// END HONEYPOT"
+TOKEN = "__HONEYPOT_LOKI_URL__"
+MARKERS = {BEGIN: END, "// BEGIN HONEYPOT LAB": "// END HONEYPOT LAB"}
 
 
 def render(loki_url):
-    template = files("honeypot_lab").joinpath("alloy.alloy").read_text(encoding="utf-8")
+    template = files("honeypot").joinpath("alloy.alloy").read_text(encoding="utf-8")
     return template.replace(TOKEN, json.dumps(loki_push_url(loki_url)))
 
 
 def with_honeypot_block(current, fragment):
     block = f"{BEGIN}\n{fragment.rstrip()}\n{END}\n"
     lines = current.splitlines(keepends=True)
-    starts = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == BEGIN]
-    ends = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == END]
+    starts = [i for i, line in enumerate(lines) if line.rstrip("\r\n") in MARKERS]
+    ends = [i for i, line in enumerate(lines) if line.rstrip("\r\n") in MARKERS.values()]
     if not starts and not ends:
         separator = "" if not current else "\n" if current.endswith("\n") else "\n\n"
         return current + separator + block
     if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
-        raise ValueError("Alloy config has mismatched Honeypot Lab markers")
+        raise ValueError("Alloy config has mismatched Honeypot markers")
+    if MARKERS[lines[starts[0]].rstrip("\r\n")] != lines[ends[0]].rstrip("\r\n"):
+        raise ValueError("Alloy config has mismatched Honeypot markers")
     return "".join(lines[:starts[0]]) + block + "".join(lines[ends[0] + 1:])
 
 
 def _replace(path, content, metadata, *, validate=False):
-    fd, temporary = tempfile.mkstemp(prefix=".honeypot-lab-", suffix=".alloy", dir=path.parent)
+    fd, temporary = tempfile.mkstemp(prefix=".honeypot-", suffix=".alloy", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as file:
             file.write(content)
@@ -104,4 +107,4 @@ def _apply_delivery(config):
     except (OSError, ValueError, subprocess.SubprocessError):
         tunnel.restore(previous)
         raise
-    print("SSH tunnel enabled for boot. Check status with systemctl status honeypot-lab-tunnel.")
+    print("SSH tunnel enabled for boot. Check status with systemctl status honeypot-tunnel.")

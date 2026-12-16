@@ -216,7 +216,7 @@ def _host_ssh_key(host):
     with _SSH_KEY_LOCK:
         if identity in _SSH_KEYS:
             return _SSH_KEYS[identity]
-        state_dir = os.environ.get("HONEYPOT_LAB_STATE")
+        state_dir = os.environ.get("HONEYPOT_STATE")
         try:
             if not state_dir:
                 raise FileNotFoundError

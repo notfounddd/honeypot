@@ -1,0 +1,21 @@
+[Unit]
+Description=Honeypot decoy hosts
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=/opt/honeypot
+Environment=PYTHONUNBUFFERED=1
+Environment=HONEYPOT_STATE=/var/lib/honeypot
+ExecStartPre=/opt/honeypot/venv/bin/honeypot network-up
+ExecStart=/opt/honeypot/venv/bin/honeypot --service-user honeypot run
+ExecStopPost=/opt/honeypot/venv/bin/honeypot network-down
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
