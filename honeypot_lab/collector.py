@@ -5,10 +5,11 @@ import tempfile
 from importlib.resources import files
 from pathlib import Path
 
-from .config import DEFAULT_LOKI_URL, loki_push_url
+from .config import DEFAULT_LOKI_URL, loki_push_url, validate_tunnel
 
 ALLOY_CONFIG = Path("/etc/alloy/config.alloy")
 LOCK = Path("/run/lock/honeypot-lab-alloy.lock")
+DELIVERY_LOCK = Path("/run/lock/honeypot-lab-delivery.lock")
 BEGIN = "// BEGIN HONEYPOT LAB"
 END = "// END HONEYPOT LAB"
 TOKEN = "__HONEYPOT_LAB_LOKI_URL__"
@@ -75,3 +76,32 @@ def apply(loki_url=DEFAULT_LOKI_URL):
                 subprocess.run(["systemctl", "restart", "alloy"], check=True)
             raise
     print(f"Alloy configured to send to {loki_push_url(loki_url)}")
+
+
+def apply_delivery(config):
+    import fcntl
+
+    if os.geteuid() != 0:
+        raise PermissionError("Run collector-apply or the TUI with sudo to configure delivery")
+    with DELIVERY_LOCK.open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _apply_delivery(config)
+
+
+def _apply_delivery(config):
+    from . import tunnel
+
+    settings = validate_tunnel(config.get("ssh_tunnel", {}))
+    if settings is None:
+        apply(config.get("loki_url", DEFAULT_LOKI_URL))
+        tunnel.stop()
+        return
+    if not ALLOY_CONFIG.is_file():
+        raise FileNotFoundError(f"Install Grafana Alloy on the sensor first ({ALLOY_CONFIG} is missing)")
+    previous = tunnel.start(settings)
+    try:
+        apply(f"http://127.0.0.1:{settings['local_port']}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        tunnel.restore(previous)
+        raise
+    print("SSH tunnel enabled for boot. Check status with systemctl status honeypot-lab-tunnel.")

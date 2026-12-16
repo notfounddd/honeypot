@@ -19,6 +19,7 @@ PERSONAS = {
 PRIVATE = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}\Z")
 HOSTNAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
+SSH_USER = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}\Z")
 
 
 def pool_addresses(cidr):
@@ -50,8 +51,45 @@ def loki_push_url(value):
     return url if parsed.path.endswith(LOKI_PUSH_PATH) else url + LOKI_PUSH_PATH
 
 
+def _ssh_host(value, field):
+    value = text(value, field, 253, ascii_only=True)
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        if not all(HOSTNAME.fullmatch(label) for label in value.rstrip(".").split(".")) or value.endswith(".."):
+            raise ValueError(f"{field}: use an IP address or DNS hostname") from None
+        return value
+
+
+def validate_tunnel(tunnel):
+    if not isinstance(tunnel, dict) or type(tunnel.get("enabled", False)) is not bool:
+        raise ValueError("ssh_tunnel.enabled must be true or false")
+    if not tunnel.get("enabled", False):
+        return None
+    settings = {
+        "enabled": True,
+        "host": _ssh_host(tunnel.get("host", ""), "SSH host"),
+        "user": text(tunnel.get("user", ""), "SSH user", 64, ascii_only=True),
+        "port": tunnel.get("port", 22),
+        "local_port": tunnel.get("local_port", 13100),
+        "remote_host": _ssh_host(tunnel.get("remote_host", "127.0.0.1"), "Remote Loki host"),
+        "remote_port": tunnel.get("remote_port", 3100),
+    }
+    if not SSH_USER.fullmatch(settings["user"]):
+        raise ValueError("SSH user must start with a letter or underscore")
+    for field in ("port", "local_port", "remote_port"):
+        port = settings[field]
+        minimum = 1024 if field == "local_port" else 1
+        if type(port) is not int or not minimum <= port <= 65535:
+            raise ValueError(f"{field}: use a port between {minimum} and 65535")
+    return settings
+
+
 def validate(config):
     loki_push_url(config.get("loki_url", DEFAULT_LOKI_URL))
+    validate_tunnel(config.get("ssh_tunnel", {}))
+    if config.get("language", "en") not in ("en", "ru"):
+        raise ValueError("language must be en or ru")
     mode = config.get("network_mode")
     if mode not in {"isolated", "existing", "managed"}:
         raise ValueError("network_mode must be isolated, existing or managed")

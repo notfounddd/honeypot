@@ -1,0 +1,26 @@
+[Unit]
+Description=Honeypot Lab SSH tunnel to Loki
+Wants=network-online.target
+After=network-online.target
+Before=alloy.service
+StartLimitIntervalSec=0
+ConditionPathExists=/etc/honeypot-lab/ssh/tunnel.json
+
+[Service]
+Type=exec
+User=honeypot-lab-tunnel
+Group=honeypot-lab-tunnel
+SupplementaryGroups=honeypot-lab
+ExecStart=/opt/honeypot-lab/venv/bin/honeypot-lab tunnel-run
+Restart=always
+RestartSec=5s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -2,7 +2,11 @@ import curses
 import ipaddress
 import subprocess
 
-from .config import DEFAULT_LOKI_URL, PERSONAS, PORTS, load, loki_push_url, pool_addresses, save, validate
+from .config import (
+    DEFAULT_LOKI_URL, PERSONAS, PORTS, load, loki_push_url, pool_addresses,
+    save, validate, validate_tunnel,
+)
+from .i18n import DEFAULT_LANGUAGE, translate
 
 
 class Cancel(Exception):
@@ -10,8 +14,9 @@ class Cancel(Exception):
 
 
 class Screen:
-    def __init__(self, window):
+    def __init__(self, window, language=DEFAULT_LANGUAGE):
         self.window = window
+        self.language = language
         curses.curs_set(0)
         self.window.keypad(True)
 
@@ -21,6 +26,8 @@ class Screen:
             self.window.addnstr(row, 2, value, width - 3, attr)
 
     def menu(self, title, choices):
+        title = translate(self.language, title)
+        choices = [translate(self.language, choice) for choice in choices]
         cursor = 0
         while True:
             self.window.erase()
@@ -29,7 +36,7 @@ class Screen:
             start = max(0, cursor - lines + 1)
             for idx, label in enumerate(choices[start:start + lines], start):
                 self.put(idx - start + 3, label, curses.A_REVERSE if idx == cursor else 0)
-            self.put(lines + 4, "Up/Down: move   Enter: select   Esc: back")
+            self.put(lines + 4, translate(self.language, "Up/Down: move   Enter: select   Esc: back"))
             self.window.refresh()
             key = self.window.get_wch()
             if key in (curses.KEY_UP, "k"):
@@ -42,14 +49,19 @@ class Screen:
                 raise Cancel
 
     def field(self, prompt, default="", *, secret=False):
+        prompt = translate(self.language, prompt)
         value = ""
-        initial = "existing value" if secret and default else str(default)
+        initial = translate(self.language, "existing value") if secret and default else str(default)
         try:
             curses.curs_set(1)
             while True:
                 self.window.erase()
                 self.put(1, prompt, curses.A_BOLD)
-                self.put(2, f"Enter keeps [{initial}]  |  Ctrl-U clears and uses empty value  |  Esc cancels")
+                hint = translate(
+                    self.language,
+                    "Enter keeps [{initial}]  |  Ctrl-U clears and uses empty value  |  Esc cancels",
+                ).format(initial=initial)
+                self.put(2, hint)
                 width = max(1, self.window.getmaxyx()[1] - 6)
                 shown = ("*" * len(value) if secret else value)[-width:]
                 self.put(4, "> " + shown)
@@ -72,7 +84,45 @@ class Screen:
 
 
 def new_config():
-    return {"network_mode": "isolated", "pool": "10.77.31.0/29", "resolve_hostname": True, "hosts": []}
+    return {
+        "network_mode": "isolated", "pool": "10.77.31.0/29",
+        "resolve_hostname": True, "language": DEFAULT_LANGUAGE,
+        "loki_url": DEFAULT_LOKI_URL, "ssh_tunnel": {"enabled": False}, "hosts": [],
+    }
+
+
+def tunnel_form(ui, current):
+    tunnel = {
+        "enabled": current.get("enabled", False),
+        "host": current.get("host", ""),
+        "user": current.get("user", ""),
+        "port": current.get("port", 22),
+        "local_port": current.get("local_port", 13100),
+        "remote_host": current.get("remote_host", "127.0.0.1"),
+        "remote_port": current.get("remote_port", 3100),
+    }
+    tunnel["enabled"] = ui.menu(
+        "Enable SSH tunnel?", ["On", "Off"] if tunnel["enabled"] else ["Off", "On"]
+    ) == (0 if tunnel["enabled"] else 1)
+    choices = ["SSH server", "SSH user", "SSH server port", "Local Loki tunnel port",
+               "Loki host from SSH server", "Loki port on SSH server"]
+    prompts = [
+        "SSH server hostname or IP", "SSH username", "SSH server port",
+        "Local port forwarded to Loki", "Loki address as seen by the SSH server",
+        "Loki service port on the SSH server",
+    ]
+    fields = ["host", "user", "port", "local_port", "remote_host", "remote_port"]
+    types = [str, str, int, int, str, int]
+    while True:
+        labels = [f"{translate(ui.language, label)}: {tunnel[field]}"
+                  for label, field in zip(choices, fields)]
+        choice = ui.menu("SSH tunnel", [*labels, "Save changes"])
+        if choice == len(choices):
+            break
+        key, cast = fields[choice], types[choice]
+        tunnel[key] = cast(ui.field(prompts[choice], tunnel[key]))
+    validate_tunnel(tunnel)
+    return tunnel
 
 
 def edit_network(ui, config):
@@ -102,8 +152,10 @@ def service_form(ui, os_name, current=None):
         current = {}
     else:
         protocol = current["protocol"]
-    port = int(ui.field(f"{protocol}: TCP port", current.get("port", PORTS[protocol])))
-    version = ui.field(f"{protocol}: displayed version", current.get("version", PERSONAS[os_name][protocol]))
+    port_label = translate(ui.language, "TCP port")
+    version_label = translate(ui.language, "displayed version")
+    port = int(ui.field(f"{protocol}: {port_label}", current.get("port", PORTS[protocol])))
+    version = ui.field(f"{protocol}: {version_label}", current.get("version", PERSONAS[os_name][protocol]))
     username = ui.field("Decoy login (optional for HTTP)", current.get("username", ""))
     password = ui.field("Decoy password", current.get("password", ""), secret=True) if username else ""
     return dict(protocol=protocol, port=port, version=version, username=username, password=password)
@@ -123,7 +175,7 @@ def host_form(ui, config, current=None):
     os_name = personas[ui.menu("OS persona", personas)]
     services = list(current.get("services", []))
     while True:
-        choice = ui.menu(f"{hostname}: services", ["Add service", "Finish host"] +
+        choice = ui.menu(f"{hostname}: {translate(ui.language, 'services')}", ["Add service", "Finish host"] +
                          [f"{s['protocol']}:{s['port']}  {s['version']}" for s in services])
         if choice == 0:
             services.append(service_form(ui, os_name))
@@ -143,17 +195,24 @@ def edit(path):
 
     def session(window):
         nonlocal config
-        ui = Screen(window)
+        ui = Screen(window, config.get("language", DEFAULT_LANGUAGE))
         message = ""
         while True:
+            tunnel = config.get("ssh_tunnel", {})
+            effective_loki = (
+                f"http://127.0.0.1:{tunnel.get('local_port', 13100)}"
+                if tunnel.get("enabled") else config.get("loki_url", DEFAULT_LOKI_URL)
+            )
+            language_label = "Language: English" if config.get("language", "en") == "en" else "Language: Russian"
             options = [
-                "Network settings", "Add honeypot", f"Loki URL: {config.get('loki_url', DEFAULT_LOKI_URL)}",
+                "Network settings", "Add honeypot", f"{translate(ui.language, 'Loki URL')}: {effective_loki}",
+                "SSH tunnel", language_label,
                 "Save and exit", "Save and restart decoys", "Save and apply Loki delivery", "Exit",
             ]
-            options.extend(f"{host['ip']}  {host['hostname']}  {host['os']}  ({len(host['services'])} services)"
+            options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  ({len(host['services'])} {translate(ui.language, 'services')})"
                            for host in config["hosts"])
             try:
-                title = f"Honeypot Lab  |  {config['network_mode']}  |  {message}"
+                title = f"{translate(ui.language, 'Honeypot Lab')}  |  {translate(ui.language, config['network_mode'])}  |  {message}"
                 choice = ui.menu(title, options)
                 if choice == 0:
                     config = edit_network(ui, config)
@@ -166,13 +225,20 @@ def edit(path):
                                    config.get("loki_url", DEFAULT_LOKI_URL))
                     loki_push_url(url)
                     config = {**config, "loki_url": url}
-                elif choice in (3, 4, 5):
+                elif choice == 3:
+                    config = {**config, "ssh_tunnel": tunnel_form(ui, config.get("ssh_tunnel", {}))}
+                elif choice == 4:
+                    languages = ["en", "ru"]
+                    selected = languages[ui.menu("Select interface language", ["English (EN)", "Русский (RU)"])]
+                    config = {**config, "language": selected}
+                    ui.language = selected
+                elif choice in (5, 6, 7):
                     save(path, config)
                     return choice
-                elif choice == 6:
+                elif choice == 8:
                     return choice
                 else:
-                    index = choice - 7
+                    index = choice - 9
                     action = ui.menu("Honeypot", ["Edit", "Remove", "Back"])
                     if action == 0:
                         hosts = config["hosts"].copy()
@@ -182,14 +248,14 @@ def edit(path):
                         del config["hosts"][index]
                 message = ""
             except Cancel:
-                message = "Cancelled"
+                message = translate(ui.language, "Cancelled")
             except (ValueError, KeyError, OSError) as exc:
                 ui.menu(str(exc), ["Back"])
                 message = ""
 
     choice = curses.wrapper(session)
-    if choice == 4:
+    if choice == 6:
         subprocess.run(["systemctl", "restart", "honeypot-lab.service"], check=True)
-    elif choice == 5:
-        from .collector import apply
-        apply(config.get("loki_url", DEFAULT_LOKI_URL))
+    elif choice == 7:
+        from .collector import apply_delivery
+        apply_delivery(config)
