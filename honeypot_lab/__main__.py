@@ -1,0 +1,58 @@
+import argparse
+import asyncio
+import logging
+import subprocess
+import os
+import sys
+from pathlib import Path
+
+from .config import DEFAULT_PATH, load
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Configure and run Linux honeypots")
+    parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--service-user", help=argparse.SUPPRESS)
+    parser.add_argument("command", choices=["tui", "check", "run", "network-up", "network-down", "_run-in-namespace"])
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    try:
+        if args.command == "tui":
+            from .tui import edit
+            edit(args.config)
+            return 0
+        if args.command == "network-down":
+            from .topology import namespace_down
+            namespace_down()
+            return 0
+        config = load(args.config)
+        if args.command == "check":
+            print(f"Configuration valid: {len(config['hosts'])} honeypots")
+        elif args.command == "network-up":
+            from .topology import namespace_up
+            namespace_up(config)
+        elif args.command == "run" and (args.service_user or config["network_mode"] == "isolated"):
+            command = [sys.executable, "-m", "honeypot_lab", "--config",
+                       str(args.config.resolve()), "_run-in-namespace"]
+            if args.service_user:
+                capabilities = "-all,+net_raw,+net_bind_service"
+                if config["network_mode"] == "managed":
+                    capabilities += ",+net_admin"
+                command = ["setpriv", "--reuid", args.service_user, "--regid", args.service_user,
+                           "--clear-groups", "--no-new-privs", f"--bounding-set={capabilities}",
+                           f"--inh-caps={capabilities}", f"--ambient-caps={capabilities}", *command]
+            if config["network_mode"] == "isolated":
+                from .topology import enter_namespace
+                enter_namespace(command)
+            os.execvp(command[0], command)
+        else:
+            from .runtime import run
+            asyncio.run(run(config))
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        logging.error("%s", exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

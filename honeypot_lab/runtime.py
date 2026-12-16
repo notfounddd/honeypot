@@ -1,0 +1,150 @@
+import asyncio
+import ipaddress
+import json
+import logging
+import signal
+import time
+from datetime import datetime, timezone
+
+from .network import NetworkMonitor
+from .services import serve
+from .topology import DECOY_LINK
+
+LOGGER = logging.getLogger(__name__)
+EVENT_FIELDS = {
+    "source_ip", "source_port", "dest_port", "action", "protocol", "status", "login",
+    "method", "sensor", "ip_protocol_number", "packet_bytes",
+    "tcp_flags", "icmp_type", "icmp_code", "source_mac", "ttl",
+}
+
+
+async def reverse_lookup(address):
+    child = await asyncio.create_subprocess_exec(
+        "getent", "hosts", address, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        data, _ = await asyncio.wait_for(child.communicate(), 0.8)
+    except (TimeoutError, asyncio.CancelledError):
+        if child.returncode is None:
+            child.kill()
+        await child.wait()
+        return None
+    fields = data.decode(errors="replace").split()
+    if child.returncode == 0 and len(fields) >= 2 and fields[0] == address:
+        return fields[1][:253]
+    return None
+
+
+class EventSink:
+    def __init__(self, resolve):
+        self.resolve = resolve
+        self.cache = {}
+        self.queue = asyncio.Queue(maxsize=1024)
+        self.pending = {}
+        self.drop_notice = 0.0
+
+    def put(self, host, event):
+        values = {key: event[key] for key in EVENT_FIELDS & event.keys() if event[key] is not None}
+        for key, value in values.items():
+            if isinstance(value, str):
+                values[key] = "".join(c for c in value[:256] if c.isprintable())
+        values.update(
+            honeypot_lab=1, honeypot=host["hostname"], host_os=host["os"], dest_ip=host["ip"],
+            timestamp=datetime.now(timezone.utc).isoformat(),
+        )
+        if "dest_port" not in values and "port" in event:
+            values["dest_port"] = event["port"]
+        if "transport" not in values:
+            values["transport"] = "tcp" if values.get("protocol") in {"ssh", "ftp", "http", "telnet"} else values.get("protocol")
+        try:
+            self.queue.put_nowait(values)
+        except asyncio.QueueFull:
+            now = time.monotonic()
+            if now - self.drop_notice >= 10:
+                LOGGER.warning("Event queue saturated; dropping incoming events")
+                self.drop_notice = now
+
+    async def _name(self, address):
+        saved = self.cache.get(address)
+        if saved and saved[0] > time.monotonic():
+            return saved[1]
+        if address not in self.pending:
+            if len(self.pending) >= 4 or self.queue.qsize() > 64:
+                return None
+            self.pending[address] = asyncio.create_task(self._resolve(address))
+        return await asyncio.shield(self.pending[address])
+
+    async def _resolve(self, address):
+        try:
+            ipaddress.IPv4Address(address)
+            name = await reverse_lookup(address)
+        except (ValueError, OSError):
+            name = None
+        finally:
+            self.pending.pop(address, None)
+        if len(self.cache) >= 2048:
+            self.cache.clear()
+        self.cache[address] = (time.monotonic() + (300 if name else 30), name)
+        return name
+
+    async def write(self):
+        while True:
+            values = await self.queue.get()
+            try:
+                if self.resolve and (address := values.get("source_ip")):
+                    name = await self._name(address)
+                    if name:
+                        values["source_hostname"] = name
+                print(json.dumps(values, separators=(",", ":"), ensure_ascii=True), flush=True)
+            finally:
+                self.queue.task_done()
+
+
+async def run(config):
+    if config["network_mode"] == "isolated":
+        config = {**config, "network_mode": "existing", "interface": DECOY_LINK}
+    loop = asyncio.get_running_loop()
+    stopped = asyncio.Event()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stopped.set)
+    sink = EventSink(config.get("resolve_hostname", True))
+    writers = [asyncio.create_task(sink.write()) for _ in range(4)]
+    hosts = {host["ip"]: host for host in config["hosts"]}
+
+    def packet(event):
+        sink.put(hosts[event["dest_ip"]], event)
+
+    def emitter(host):
+        def emit(event):
+            loop.call_soon_threadsafe(sink.put, host, event)
+        return emit
+
+    monitor = NetworkMonitor(config, packet)
+    servers = []
+    try:
+        await monitor.start()
+        for host in hosts.values():
+            for service in host["services"]:
+                servers.append(await serve(host, service, emitter(host)))
+        LOGGER.info("Ready with %d decoys, %d services", len(hosts), len(servers))
+        done, _ = await asyncio.wait([asyncio.create_task(stopped.wait()), *writers],
+                                     return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for server in servers:
+            server.close()
+        await asyncio.gather(*(server.wait_closed() for server in servers))
+        await monitor.close()
+        try:
+            await asyncio.wait_for(sink.queue.join(), 2)
+        except TimeoutError:
+            LOGGER.warning("Some queued events could not be flushed before exit")
+        for worker in writers:
+            worker.cancel()
+        await asyncio.gather(*writers, return_exceptions=True)
+        lookups = list(sink.pending.values())
+        for lookup in lookups:
+            lookup.cancel()
+        await asyncio.gather(*lookups, return_exceptions=True)

@@ -1,0 +1,25 @@
+{
+  "network_mode": "isolated",
+  "pool": "10.77.31.0/29",
+  "resolve_hostname": true,
+  "hosts": [
+    {
+      "ip": "10.77.31.2",
+      "hostname": "linux-web",
+      "os": "linux",
+      "services": [
+        {"protocol": "ssh", "port": 22, "version": "OpenSSH_9.6p1 Ubuntu", "username": "demo", "password": "example-decoy"},
+        {"protocol": "http", "port": 80, "version": "nginx/1.26.3"}
+      ]
+    },
+    {
+      "ip": "10.77.31.3",
+      "hostname": "win-file",
+      "os": "windows",
+      "services": [
+        {"protocol": "ftp", "port": 21, "version": "Microsoft FTP Service", "username": "demo", "password": "example-decoy"},
+        {"protocol": "telnet", "port": 23, "version": "Microsoft Telnet Service", "username": "demo", "password": "example-decoy"}
+      ]
+    }
+  ]
+}

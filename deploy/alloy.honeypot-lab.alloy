@@ -1,0 +1,73 @@
+loki.source.journal "honeypot_lab" {
+  matches = "_SYSTEMD_UNIT=honeypot-lab.service"
+  max_age = "24h"
+  labels = {
+    job = "honeypot-lab",
+  }
+  forward_to = [loki.process.honeypot_lab.receiver]
+}
+
+loki.process "honeypot_lab" {
+  stage.json {
+    drop_malformed = true
+    expressions = {
+      marker = "honeypot_lab",
+      honeypot = "honeypot",
+      host_os = "host_os",
+      source_ip = "source_ip",
+      source_hostname = "source_hostname",
+      source_port = "source_port",
+      dest_ip = "dest_ip",
+      dest_port = "dest_port",
+      protocol = "protocol",
+      action = "action",
+      login = "login",
+      status = "status",
+      transport = "transport",
+      sensor = "sensor",
+      tcp_flags = "tcp_flags",
+      icmp_type = "icmp_type",
+      icmp_code = "icmp_code",
+      packet_bytes = "packet_bytes",
+      source_mac = "source_mac",
+      method = "method",
+    }
+  }
+
+  stage.labels {
+    values = {
+      honeypot = "honeypot",
+      protocol = "protocol",
+      action = "action",
+      status = "status",
+    }
+  }
+
+  stage.drop {
+    source = "action"
+    value = "process"
+  }
+
+  stage.template {
+    source = "sanitized"
+    template = "{{ dict \"honeypot_lab\" \"1\" \"honeypot\" .honeypot \"host_os\" .host_os \"source_ip\" .source_ip \"source_hostname\" .source_hostname \"source_port\" .source_port \"dest_ip\" .dest_ip \"dest_port\" .dest_port \"protocol\" .protocol \"action\" .action \"login\" .login \"status\" .status \"transport\" .transport \"sensor\" .sensor \"tcp_flags\" .tcp_flags \"icmp_type\" .icmp_type \"icmp_code\" .icmp_code \"packet_bytes\" .packet_bytes \"source_mac\" .source_mac \"method\" .method | toJson }}"
+  }
+
+  stage.output {
+    source = "sanitized"
+  }
+
+  stage.static_labels {
+    values = {
+      honeypot_lab = "1",
+    }
+  }
+
+  forward_to = [loki.write.honeypot_lab.receiver]
+}
+
+loki.write "honeypot_lab" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}

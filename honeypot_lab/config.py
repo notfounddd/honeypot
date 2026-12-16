@@ -1,0 +1,107 @@
+import ipaddress
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+DEFAULT_PATH = Path("/etc/honeypot-lab/config.json")
+PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23}
+PERSONAS = {
+    "linux": {"ssh": "OpenSSH_9.6p1 Ubuntu", "ftp": "vsFTPd 3.0.5",
+              "http": "nginx/1.26.3", "telnet": "Ubuntu 24.04 LTS"},
+    "windows": {"ssh": "OpenSSH_for_Windows_9.5", "ftp": "Microsoft FTP Service",
+                "http": "Microsoft-IIS/10.0", "telnet": "Microsoft Telnet Service"},
+}
+PRIVATE = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}\Z")
+HOSTNAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
+
+
+def pool_addresses(cidr):
+    pool = ipaddress.IPv4Network(cidr)
+    if not 24 <= pool.prefixlen <= 30 or not any(pool.subnet_of(net) for net in PRIVATE):
+        raise ValueError("isolated pool must be an RFC1918 IPv4 subnet with prefix /24–/30")
+    iterator = pool.hosts()
+    gateway = next(iterator)
+    return pool, gateway, iterator
+
+
+def text(value, field, maximum=128, *, ascii_only=False):
+    if not isinstance(value, str) or len(value) > maximum or any(not c.isprintable() for c in value):
+        raise ValueError(f"{field}: expected at most {maximum} printable characters")
+    if ascii_only and not value.isascii():
+        raise ValueError(f"{field}: expected ASCII")
+    return value
+
+
+def validate(config):
+    mode = config.get("network_mode")
+    if mode not in {"isolated", "existing", "managed"}:
+        raise ValueError("network_mode must be isolated, existing or managed")
+    if not isinstance(config.get("resolve_hostname", True), bool):
+        raise ValueError("resolve_hostname must be true or false")
+    if mode == "isolated":
+        pool, gateway, _ = pool_addresses(config["pool"])
+    elif not IFACE.fullmatch(config.get("interface", "")):
+        raise ValueError("invalid ingress interface name")
+    prefix = config.get("prefix_length", 32)
+    if type(prefix) is not int or not 1 <= prefix <= 32:
+        raise ValueError("prefix_length must be an integer from 1 to 32")
+    hosts = config["hosts"]
+    if not isinstance(hosts, list) or not 1 <= len(hosts) <= 64:
+        raise ValueError("configure between 1 and 64 honeypot hosts")
+    names, ips = set(), set()
+    for host in hosts:
+        ip = ipaddress.IPv4Address(host["ip"])
+        if ip.is_multicast or ip.is_unspecified or ip.is_reserved or ip.is_link_local:
+            raise ValueError(f"unsupported decoy IPv4 address: {ip}")
+        if mode == "isolated" and (ip not in pool or ip in (pool.network_address, pool.broadcast_address, gateway)):
+            raise ValueError(f"{ip} is outside the usable decoy addresses in {pool}")
+        name = host["hostname"]
+        if not isinstance(name, str) or not HOSTNAME.fullmatch(name) or name.lower() in names or ip in ips:
+            raise ValueError(f"duplicate IPv4 address/hostname or invalid hostname: {ip} {name}")
+        names.add(name.lower())
+        ips.add(ip)
+        if host["os"] not in PERSONAS:
+            raise ValueError(f"{name}: OS persona must be linux or windows")
+        ports = set()
+        services = host["services"]
+        if not isinstance(services, list) or not 1 <= len(services) <= 16:
+            raise ValueError(f"{name}: configure between 1 and 16 services")
+        for service in services:
+            protocol = service["protocol"]
+            port = service["port"]
+            if protocol not in PORTS or type(port) is not int or not 1 <= port <= 65535 or port in ports:
+                raise ValueError(f"{name}: unsupported protocol, invalid port or duplicate port")
+            ports.add(port)
+            version = text(service["version"], "version", ascii_only=True)
+            if not version or (protocol == "ssh" and version.startswith("SSH-")):
+                raise ValueError("set a version; omit the SSH-2.0- prefix for SSH")
+            username = text(service.get("username", ""), "username", 64)
+            password = text(service.get("password", ""), "password", 256)
+            if bool(username) != bool(password) or (protocol != "http" and not username):
+                raise ValueError(f"{name}/{protocol}: configure both login and password")
+    return config
+
+
+def load(path):
+    return validate(json.loads(path.read_text(encoding="utf-8")))
+
+
+def save(path, config):
+    validate(config)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".config-", dir=path.parent, text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            if os.geteuid() == 0 and path.resolve() == DEFAULT_PATH:
+                os.fchown(file.fileno(), 0, path.parent.stat().st_gid)
+                os.fchmod(file.fileno(), 0o640)
+            json.dump(config, file, indent=2, ensure_ascii=False)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "honeypot-lab"
+version = "0.1.0"
+description = "Linux multi-address honeypot for defensive monitoring"
+requires-python = ">=3.11"
+dependencies = ["paramiko>=3.5,<6"]
+
+[project.scripts]
+honeypot-lab = "honeypot_lab.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["honeypot_lab*"]
