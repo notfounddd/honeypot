@@ -4,6 +4,115 @@
 
 Honeypot запускает несколько сетевых приманок на одном Linux-хосте. TUI задаёт IP, hostname, профиль Linux или Windows, сервисы, порты, отображаемые версии и тестовые учётные данные. Один адрес может обслуживать несколько протоколов.
 
+## Установка на две Ubuntu
+
+- **Ubuntu A, датчик.** Honeypot запускает ловушки, Alloy отправляет события.
+- **Ubuntu B, мониторинг.** Loki хранит события, Grafana показывает дашборд и оповещения.
+
+Далее `MONITOR_IP` — IP Ubuntu B, а `monitor` — существующий SSH-пользователь на Ubuntu B. Подставь свои значения. С Ubuntu A нужен доступ к SSH-порту Ubuntu B.
+
+### 1. Ubuntu B — установи Grafana и Loki
+
+Скачай отдельный архив мониторинга через авторизованный аккаунт GitHub и перенеси его на Ubuntu B. Для установки достаточно этого архива. [Скачать honeypot-monitoring-v0.3.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.1/honeypot-monitoring-v0.3.1.tar.gz)
+
+```bash
+tar -xzf honeypot-monitoring-v0.3.1.tar.gz
+cd honeypot-monitoring
+sudo sh install.sh
+```
+
+Установщик поставит Grafana, Loki и OpenSSH Server, включит автозапуск и добавит дашборд **Honeypot Lab** с правилом оповещения. Loki и Grafana будут слушать на `127.0.0.1:3100` и `127.0.0.1:3000` соответственно. [Инструкция комплекта мониторинга](deploy/monitoring/README.md)
+
+### 2. Ubuntu A — установи Honeypot и Alloy
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git python3 python3-venv \
+  iproute2 util-linux openssh-client
+
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://apt.grafana.com/gpg-full.key \
+  -o /etc/apt/keyrings/grafana.asc
+echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main' \
+  | sudo tee /etc/apt/sources.list.d/grafana.list >/dev/null
+sudo apt update
+sudo apt install -y alloy
+
+git clone --branch v0.3.1 https://github.com/notfounddd/honeypot.git
+cd honeypot
+sudo sh deploy/install.sh
+```
+
+Для клонирования нужен доступ к приватному репозиторию. Если Git на Ubuntu A не авторизован, скачай **Source code** из релиза, перенеси архив на Ubuntu A, распакуй и запусти `sudo sh deploy/install.sh` из распакованного каталога. [Релиз v0.3.1](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1)
+
+На чистой Ubuntu A загрузи пример с двумя ловушками и создай выделенный ключ для туннеля:
+
+```bash
+sudo install -o root -g honeypot-lab -m 0640 \
+  deploy/example.json /etc/honeypot-lab/config.json
+sudo honeypot-lab tunnel-keygen
+```
+
+### 3. Настрой SSH-туннель от Ubuntu A до Ubuntu B
+
+1. **На Ubuntu B** добавь публичный ключ, выведенный командой `tunnel-keygen`, в `~monitor/.ssh/authorized_keys`. Чтобы разрешить этому ключу только туннель до Loki, добавь префикс перед полным ключом. Префикс и ключ должны быть на одной строке:
+
+   ```text
+   restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-lab-tunnel
+   ```
+
+2. **На Ubuntu B** через доверенную консоль прочитай публичный ключ самого SSH-сервера:
+
+   ```bash
+   sudo cat /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+   **На Ubuntu A** открой `sudoedit /etc/honeypot-lab/ssh/known_hosts` и добавь строку `MONITOR_IP ssh-ed25519 AAAA...` с реальным IP Ubuntu B и ключом из её консоли. Для нестандартного SSH-порта укажи `[MONITOR_IP]:порт` в начале строки.
+
+3. **На Ubuntu A** открой `sudo honeypot-lab tui`, выбери **SSH-туннель**, включи его и заполни поля.
+
+   | Поле | Значение |
+   |---|---|
+   | SSH-сервер | IP Ubuntu B |
+   | Пользователь SSH | `monitor` |
+   | Порт SSH-сервера | `22` |
+   | Локальный порт туннеля | `13100` |
+   | Адрес Loki со стороны SSH-сервера | `127.0.0.1` |
+   | Порт Loki на SSH-сервере | `3100` |
+
+   Выбери **Сохранить изменения**, затем **Сохранить и настроить отправку в Loki**. Включи автозапуск ловушек и Alloy, затем проверь туннель и создай тестовое HTTP-событие:
+
+   ```bash
+   sudo systemctl enable --now honeypot-lab alloy
+   curl -fsS http://127.0.0.1:13100/ready
+   curl -i http://10.77.31.2/
+   ```
+
+   Первый `curl` должен вернуть `ready`. Второй обращается к HTTP-приманке из примера, доступной с Ubuntu A.
+
+### 4. Открой Grafana с рабочего компьютера
+
+Открой отдельный туннель к Grafana через обычный SSH-доступ к Ubuntu B:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:13000:127.0.0.1:3000 monitor@MONITOR_IP
+```
+
+Войди как `admin`, выбери **Last 5 minutes** и найди тестовое событие. [Дашборд Honeypot Lab](http://127.0.0.1:13000/d/honeypot-lab)
+
+Начальный пароль для `admin` можно посмотреть **на Ubuntu B**:
+
+```bash
+sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
+```
+
+Если Loki не отвечает или событие не появилось, проверь службы **на Ubuntu A**:
+
+```bash
+sudo journalctl -u honeypot-lab-tunnel -u alloy -u honeypot-lab -n 50 --no-pager
+```
+
 ## Установка на Linux
 
 Нужны Python 3.11+, `venv`, `iproute2`, `util-linux` и systemd. На Ubuntu:

@@ -4,6 +4,115 @@ English | [Русский](README.md)
 
 Honeypot Lab runs multiple network decoys on one Linux host. The terminal UI configures IP addresses, hostnames, Linux or Windows personas, services, ports, displayed versions, and decoy credentials. A single address can serve multiple protocols.
 
+## Install on two Ubuntu servers
+
+- **Ubuntu A, sensor.** Honeypot runs the decoys, and Alloy forwards events.
+- **Ubuntu B, monitoring.** Loki stores events, and Grafana displays the dashboard and alerts.
+
+In the steps below, replace `MONITOR_IP` with Ubuntu B's IP address and `monitor` with an existing SSH user on Ubuntu B. Ubuntu A must be able to reach Ubuntu B's SSH port.
+
+### 1. Ubuntu B — install Grafana and Loki
+
+Download the standalone monitoring archive while signed in to GitHub, then transfer it to Ubuntu B. This archive is all that is needed to install monitoring. [Download honeypot-monitoring-v0.3.1.tar.gz](https://github.com/notfounddd/honeypot/releases/download/v0.3.1/honeypot-monitoring-v0.3.1.tar.gz)
+
+```bash
+tar -xzf honeypot-monitoring-v0.3.1.tar.gz
+cd honeypot-monitoring
+sudo sh install.sh
+```
+
+The kit installs Grafana, Loki, and OpenSSH Server, enables their services at boot, and provisions the **Honeypot Lab** dashboard and an alert rule. Loki and Grafana listen on `127.0.0.1:3100` and `127.0.0.1:3000`, respectively. [Monitoring kit instructions](deploy/monitoring/README.md)
+
+### 2. Ubuntu A — install Honeypot and Alloy
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git python3 python3-venv \
+  iproute2 util-linux openssh-client
+
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://apt.grafana.com/gpg-full.key \
+  -o /etc/apt/keyrings/grafana.asc
+echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main' \
+  | sudo tee /etc/apt/sources.list.d/grafana.list >/dev/null
+sudo apt update
+sudo apt install -y alloy
+
+git clone --branch v0.3.1 https://github.com/notfounddd/honeypot.git
+cd honeypot
+sudo sh deploy/install.sh
+```
+
+Cloning requires access to the private repository. If Git on Ubuntu A needs authorization, download **Source code** from the release, unpack it on Ubuntu A, and run `sudo sh deploy/install.sh` from the extracted directory. [v0.3.1 release](https://github.com/notfounddd/honeypot/releases/tag/v0.3.1)
+
+On a fresh Ubuntu A install, load the example with two decoys and create a dedicated tunnel key:
+
+```bash
+sudo install -o root -g honeypot-lab -m 0640 \
+  deploy/example.json /etc/honeypot-lab/config.json
+sudo honeypot-lab tunnel-keygen
+```
+
+### 3. Configure the SSH tunnel from Ubuntu A to Ubuntu B
+
+1. **On Ubuntu B**, add the public key printed by `tunnel-keygen` to `~monitor/.ssh/authorized_keys`. To restrict this key to a tunnel to Loki, add the prefix before the complete key. Keep the prefix and key on one line:
+
+   ```text
+   restrict,port-forwarding,permitopen="127.0.0.1:3100",command="/bin/false" ssh-ed25519 AAAA... honeypot-lab-tunnel
+   ```
+
+2. **On Ubuntu B**, read the SSH server's public host key from a trusted console:
+
+   ```bash
+   sudo cat /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+   **On Ubuntu A**, open `sudoedit /etc/honeypot-lab/ssh/known_hosts` and add a line in the form `MONITOR_IP ssh-ed25519 AAAA...`, using Ubuntu B's actual IP and the key from its console. For a nonstandard SSH port, use `[MONITOR_IP]:port` at the start of the line.
+
+3. **On Ubuntu A**, run `sudo honeypot-lab tui`, select **SSH tunnel**, enable it, and fill in the fields:
+
+   | Field | Value |
+   |---|---|
+   | SSH server | Ubuntu B's IP address |
+   | SSH user | `monitor` |
+   | SSH server port | `22` |
+   | Local Loki tunnel port | `13100` |
+   | Loki host from SSH server | `127.0.0.1` |
+   | Loki port on the SSH server | `3100` |
+
+   Select **Save changes**, then **Save and apply Loki delivery**. Run the following to enable the decoys and Alloy at boot, check the tunnel, and create a test HTTP event.
+
+   ```bash
+   sudo systemctl enable --now honeypot-lab alloy
+   curl -fsS http://127.0.0.1:13100/ready
+   curl -i http://10.77.31.2/
+   ```
+
+   The first `curl` should return `ready`. The second sends a request to the example HTTP decoy, which is reachable from Ubuntu A.
+
+### 4. Open Grafana from your workstation
+
+Open a separate SSH tunnel to Grafana through your regular SSH account on Ubuntu B:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:13000:127.0.0.1:3000 monitor@MONITOR_IP
+```
+
+Sign in as `admin` and select **Last 5 minutes** to find the test event. [Honeypot Lab dashboard](http://127.0.0.1:13000/d/honeypot-lab)
+
+You can find the initial `admin` password **on Ubuntu B**:
+
+```bash
+sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
+```
+
+If Loki does not respond or the event does not appear, check the services **on Ubuntu A**:
+
+```bash
+sudo journalctl -u honeypot-lab-tunnel -u alloy -u honeypot-lab -n 50 --no-pager
+```
+
 ## Install on Linux
 
 Requirements are Python 3.11+, `venv`, `iproute2`, `util-linux`, and systemd. On Ubuntu:
