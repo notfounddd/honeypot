@@ -1,4 +1,4 @@
-"""Low-interaction SSH, FTP, HTTP, and Telnet decoys.
+"""Low-interaction decoy listeners.
 
 Services only emulate protocol responses. They do not execute commands, access
 the filesystem, or retain submitted passwords.
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hmac
 import hashlib
 import logging
 import os
@@ -18,7 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 import tempfile
-from urllib.parse import urlsplit
+
+from .decoys import redis, smtp
+from .service_io import _credentials_match, _emit, _emit_peer, _write
 
 try:
     import paramiko
@@ -29,6 +30,9 @@ except ImportError:  # Keep HTTP/FTP/Telnet usable without the optional SSH extr
 _MAX_LINE = 2048
 _MAX_REQUEST = 8192
 _MAX_SESSIONS = 128
+_TCP_SLOTS = threading.BoundedSemaphore(256)
+_SESSION_SECONDS = 90
+_HTTP_METHODS = {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "TRACE", "CONNECT"}
 _MAX_SSH_WORK = 8
 _SSH_EXECUTOR = ThreadPoolExecutor(max_workers=_MAX_SSH_WORK, thread_name_prefix="decoy-ssh")
 _SSH_SLOTS = threading.BoundedSemaphore(_MAX_SSH_WORK)
@@ -36,152 +40,95 @@ _SSH_KEYS = {}
 _SSH_KEY_LOCK = threading.Lock()
 
 
-def _emit(emit, service: dict, action: str, writer: asyncio.StreamWriter, **fields):
-    peer = writer.get_extra_info("peername") or ("", 0)
-    _emit_peer(emit, service, action, peer, **fields)
-
-
-def _emit_peer(emit, service, action, peer, **fields):
-    event = {
-        "protocol": service["protocol"],
-        "port": service["port"],
-        "action": action,
-        "source_ip": str(peer[0]),
-        "source_port": int(peer[1]),
-        **fields,
-    }
-    emit(event)
-
-
-async def _write(writer: asyncio.StreamWriter, data: bytes):
-    writer.write(data)
-    await writer.drain()
-
-
-def _credentials_match(service: dict, username: str | None, password: str | None) -> bool:
-    expected_user = service.get("username")
-    expected_password = service.get("password")
-    if expected_user is None and expected_password is None:
-        return False
-    if username is None or password is None:
-        return False
-    return hmac.compare_digest(str(username).encode(), str(expected_user or "").encode()) and hmac.compare_digest(
-        str(password).encode(), str(expected_password or "").encode()
-    )
-
-
 async def _http(reader, writer, host, service, emit):
-    try:
-        raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
-        if len(raw) > _MAX_REQUEST:
-            return
-        lines = raw.decode("latin-1", "replace").split("\r\n")
-        parts = lines[0].split(" ", 2)
-        if len(parts) != 3:
-            return
-        method, target, _ = parts
-        try:
-            path = urlsplit(target).path[:512]
-        except ValueError:
-            path = "/"
-        credentials = None
-        password = None
-        for line in lines[1:]:
-            if line.lower().startswith("authorization: basic "):
-                try:
-                    decoded = base64.b64decode(line.split(None, 2)[2], validate=True).decode("utf-8", "replace")
-                    credentials, separator, password = decoded.partition(":")
-                    credentials = credentials[:128] if separator else None
-                except (ValueError, UnicodeError, IndexError):
-                    pass
-        authorized = _credentials_match(service, credentials, password)
-        _emit(emit, service, "request", writer, method=method[:16], path=path,
-              login=credentials, status="success" if authorized else ("failed" if credentials else "observed"))
-        if (service.get("username") is not None or service.get("password") is not None) and not authorized:
-            await _write(writer, b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Restricted\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
-            return
-        version = service.get("version") or "Apache/2.4.58"
-        hostname = escape(str(host["hostname"])[:128])
-        body = f"<html><title>{hostname}</title><h1>{hostname}</h1></html>".encode()
-        await _write(writer, b"HTTP/1.1 200 OK\r\nServer: " + version.encode("ascii", "replace")[:80]
-                     + b"\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
-                     + str(len(body)).encode() + b"\r\n\r\n" + body)
-    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, ConnectionError):
-        pass
-    finally:
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except (ConnectionError, asyncio.CancelledError):
-            pass
+    raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+    if len(raw) > _MAX_REQUEST:
+        return
+    lines = raw.decode("latin-1", "replace").split("\r\n")
+    parts = lines[0].split(" ", 2)
+    if len(parts) != 3:
+        return
+    method = parts[0] if parts[0] in _HTTP_METHODS else "OTHER"
+    credentials = password = None
+    for line in lines[1:]:
+        if line.lower().startswith("authorization: basic "):
+            try:
+                token = line.split(None, 2)[2]
+                decoded = base64.b64decode(token, validate=True)
+                username, separator, submitted = decoded.partition(b":")
+                if separator:
+                    credentials, password = username, submitted
+            except (ValueError, IndexError):
+                pass
+            break
+    authorized = _credentials_match(service, credentials, password)
+    _emit(emit, service, "request", writer, method=method,
+          login=credentials.decode("utf-8", "replace")[:128] if credentials is not None else None,
+          status="success" if authorized else ("failed" if credentials else "observed"))
+    if service.get("username") and not authorized:
+        await _write(writer, b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Restricted\""
+                     b"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+        return
+    version = service.get("version") or "Apache/2.4.58"
+    hostname = escape(str(host["hostname"])[:128])
+    body = f"<html><title>{hostname}</title><h1>{hostname}</h1></html>".encode()
+    headers = (b"HTTP/1.1 200 OK\r\nServer: " + version.encode("ascii", "replace")[:80]
+               + b"\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
+               + str(len(body)).encode() + b"\r\n\r\n")
+    await _write(writer, headers if method == "HEAD" else headers + body)
 
 
 async def _ftp(reader, writer, host, service, emit):
     login = None
-    try:
-        version = service.get("version") or "vsFTPd 3.0.3"
-        await _write(writer, f"220 {host['hostname']} {version} ready\r\n".encode("ascii", "replace"))
-        for _ in range(12):
-            raw = await asyncio.wait_for(reader.readline(), 30)
-            if not raw or len(raw) > _MAX_LINE:
-                break
-            command, _, value = raw.decode("utf-8", "replace").strip().partition(" ")
-            command = command.upper()[:8]
-            if command == "USER":
-                login = value[:128]
-                await _write(writer, b"331 Password required\r\n")
-            elif command == "PASS":
-                authorized = _credentials_match(service, login, value)
-                _emit(emit, service, "login", writer, login=login, status="success" if authorized else "failed")
-                await _write(writer, b"230 Login successful\r\n" if authorized else b"530 Login incorrect\r\n")
-            elif command == "QUIT":
-                await _write(writer, b"221 Goodbye\r\n")
-                break
-            elif command in {"SYST", "FEAT", "NOOP"}:
-                if command == "SYST":
-                    syst = "Windows_NT" if host.get("os", "linux").lower().startswith("win") else "UNIX Type: L8"
-                    await _write(writer, f"215 {syst}\r\n".encode())
-                else:
-                    await _write(writer, b"200 OK\r\n")
+    version = service.get("version") or "vsFTPd 3.0.3"
+    await _write(writer, f"220 {host['hostname']} {version} ready\r\n".encode("ascii", "replace"))
+    for _ in range(12):
+        raw = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
+        if len(raw) > _MAX_LINE:
+            break
+        command, _, value = raw.removesuffix(b"\n").removesuffix(b"\r").partition(b" ")
+        command = command.upper()
+        if command == b"USER":
+            login = value
+            await _write(writer, b"331 Password required\r\n")
+        elif command == b"PASS":
+            authorized = _credentials_match(service, login, value)
+            displayed = login.decode("utf-8", "replace")[:128] if login is not None else None
+            _emit(emit, service, "login", writer, login=displayed,
+                  status="success" if authorized else "failed")
+            await _write(writer, b"230 Login successful\r\n" if authorized else b"530 Login incorrect\r\n")
+        elif command == b"QUIT":
+            await _write(writer, b"221 Goodbye\r\n")
+            break
+        elif command in {b"SYST", b"FEAT", b"NOOP"}:
+            if command == b"SYST":
+                syst = "Windows_NT" if host.get("os", "linux").lower().startswith("win") else "UNIX Type: L8"
+                await _write(writer, f"215 {syst}\r\n".encode())
             else:
-                _emit(emit, service, "command", writer, command=command, status="observed")
-                await _write(writer, b"530 Please login with USER and PASS\r\n")
-    except (asyncio.TimeoutError, ConnectionError):
-        pass
-    finally:
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except (ConnectionError, asyncio.CancelledError):
-            pass
+                await _write(writer, b"200 OK\r\n")
+        else:
+            _emit(emit, service, "command", writer, method="OTHER", status="observed")
+            await _write(writer, b"530 Please login with USER and PASS\r\n")
 
 
 async def _telnet(reader, writer, host, service, emit):
-    try:
-        version = (service.get("version") or "Linux").replace("\r", "")[:64]
-        await _write(writer, f"\r\n{host['hostname']} {version} login: ".encode("ascii", "replace"))
-        raw_user = await asyncio.wait_for(reader.readline(), 30)
-        if not raw_user or len(raw_user) > _MAX_LINE:
-            return
-        login = raw_user.decode("utf-8", "replace").strip()[:128]
-        await _write(writer, b"Password: ")
-        raw_pass = await asyncio.wait_for(reader.readline(), 30)
-        if raw_pass and len(raw_pass) <= _MAX_LINE:
-            password = raw_pass.decode("utf-8", "replace").strip()
-            authorized = _credentials_match(service, login, password)
-            _emit(emit, service, "login", writer, login=login, status="success" if authorized else "failed")
-            if authorized:
-                await _write(writer, b"\r\nLast login: recently\r\n\r\n")
-            else:
-                await _write(writer, b"\r\nLogin incorrect\r\n")
-    except (asyncio.TimeoutError, ConnectionError):
-        pass
-    finally:
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except (ConnectionError, asyncio.CancelledError):
-            pass
+    version = (service.get("version") or "Linux").replace("\r", "")[:64]
+    await _write(writer, f"\r\n{host['hostname']} {version} login: ".encode("ascii", "replace"))
+    raw_user = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
+    if len(raw_user) > _MAX_LINE:
+        return
+    username = raw_user.removesuffix(b"\n").removesuffix(b"\r")
+    await _write(writer, b"Password: ")
+    raw_pass = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
+    if len(raw_pass) <= _MAX_LINE:
+        password = raw_pass.removesuffix(b"\n").removesuffix(b"\r")
+        authorized = _credentials_match(service, username, password)
+        _emit(emit, service, "login", writer, login=username.decode("utf-8", "replace")[:128],
+              status="success" if authorized else "failed")
+        if authorized:
+            await _write(writer, b"\r\nLast login: recently\r\n\r\n")
+        else:
+            await _write(writer, b"\r\nLogin incorrect\r\n")
 
 
 class _SSHDecoy(paramiko.ServerInterface if paramiko else object):
@@ -320,7 +267,56 @@ class SSHListener:
         await asyncio.gather(self.task, return_exceptions=True)
 
 
-_HANDLERS = {"http": _http, "ftp": _ftp, "telnet": _telnet}
+_HANDLERS = {"http": _http, "ftp": _ftp, "telnet": _telnet, "redis": redis, "smtp": smtp}
+
+
+class TCPListener:
+    def __init__(self, handler, host, service, emit):
+        self.handler, self.host, self.service, self.emit = handler, host, service, emit
+        self.sessions = {}
+        self.closing = False
+
+    async def start(self):
+        self.server = await asyncio.start_server(
+            self.accept, host=self.host["ip"], port=self.service["port"], limit=_MAX_REQUEST
+        )
+
+    def accept(self, reader, writer):
+        if self.closing or len(self.sessions) >= _MAX_SESSIONS or not _TCP_SLOTS.acquire(blocking=False):
+            writer.close()
+            return
+        task = asyncio.create_task(self.session(reader, writer))
+        self.sessions[task] = writer
+        task.add_done_callback(self.finish)
+
+    async def session(self, reader, writer):
+        try:
+            async with asyncio.timeout(_SESSION_SECONDS):
+                await self.handler(reader, writer, self.host, self.service, self.emit)
+        except (TimeoutError, ConnectionError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+            pass
+        finally:
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), 1)
+            except (TimeoutError, OSError):
+                writer.transport.abort()
+
+    def finish(self, task):
+        self.sessions.pop(task).close()
+        _TCP_SLOTS.release()
+        if not task.cancelled() and (error := task.exception()):
+            logging.getLogger(__name__).debug("Decoy TCP session failed: %s", type(error).__name__)
+
+    def close(self):
+        self.closing = True
+        self.server.close()
+        for task in self.sessions:
+            task.cancel()
+
+    async def wait_closed(self):
+        await asyncio.gather(*self.sessions, return_exceptions=True)
+        await self.server.wait_closed()
 
 
 async def serve(host: dict, service: dict, emit):
@@ -337,17 +333,7 @@ async def serve(host: dict, service: dict, emit):
             raise RuntimeError("SSH honeypot requires Paramiko")
         key = await asyncio.to_thread(_host_ssh_key, host)
         return SSHListener(host, configured, emit, key)
-    sessions = set()
-
-    def accept(reader, writer):
-        if len(sessions) >= _MAX_SESSIONS:
-            writer.close()
-            return
-        task = asyncio.create_task(_HANDLERS[protocol](reader, writer, host, configured, emit))
-        sessions.add(task)
-        task.add_done_callback(sessions.discard)
-
-    callback = accept
-    server = await asyncio.start_server(callback, host=host["ip"], port=port, limit=_MAX_REQUEST)
+    listener = TCPListener(_HANDLERS[protocol], host, configured, emit)
+    await listener.start()
     logging.getLogger(__name__).info("Started %s decoy at %s:%d", protocol, host["ip"], port)
-    return server
+    return listener

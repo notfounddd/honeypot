@@ -9,12 +9,16 @@ from urllib.parse import urlsplit
 DEFAULT_PATH = Path("/etc/honeypot/config.json")
 DEFAULT_LOKI_URL = "http://127.0.0.1:3100"
 LOKI_PUSH_PATH = "/loki/api/v1/push"
-PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23}
+PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23, "smtp": 25, "redis": 6379}
+AUTH_REQUIRED = {"ssh", "ftp", "telnet"}
+AUTH_OPTIONAL = {"http", "redis"}
 PERSONAS = {
     "linux": {"ssh": "OpenSSH_9.6p1 Ubuntu", "ftp": "vsFTPd 3.0.5",
-              "http": "nginx/1.26.3", "telnet": "Ubuntu 24.04 LTS"},
+              "http": "nginx/1.26.3", "telnet": "Ubuntu 24.04 LTS",
+              "smtp": "Postfix", "redis": "7.4.0"},
     "windows": {"ssh": "OpenSSH_for_Windows_9.5", "ftp": "Microsoft FTP Service",
-                "http": "Microsoft-IIS/10.0", "telnet": "Microsoft Telnet Service"},
+                "http": "Microsoft-IIS/10.0", "telnet": "Microsoft Telnet Service",
+                "smtp": "Microsoft ESMTP MAIL Service", "redis": "7.4.0"},
 }
 PRIVATE = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}\Z")
@@ -134,8 +138,10 @@ def validate(config):
                 raise ValueError("set a version; omit the SSH-2.0- prefix for SSH")
             username = text(service.get("username", ""), "username", 64)
             password = text(service.get("password", ""), "password", 256)
-            if bool(username) != bool(password) or (protocol != "http" and not username):
+            if bool(username) != bool(password) or (protocol in AUTH_REQUIRED and not username):
                 raise ValueError(f"{name}/{protocol}: configure both login and password")
+            if username and protocol not in AUTH_REQUIRED | AUTH_OPTIONAL:
+                raise ValueError(f"{name}/{protocol}: authentication is unavailable")
     return config
 
 

@@ -4,15 +4,33 @@
 
 ## Описание
 
-Honeypot запускает несколько сетевых ловушек на одном Linux-хосте. В TUI можно выбрать IP, hostname, профиль Linux или Windows, сервисы SSH, FTP, HTTP и Telnet, порты, отображаемые версии и тестовые учётные данные. Для HTTP можно оставить анонимный доступ или задать Basic Auth. Для остальных сервисов нужны логин и пароль. Язык интерфейса переключается между **Русский** и **English**.
+Honeypot запускает несколько сетевых ловушек на одном Linux-хосте. В TUI можно выбрать IP, hostname, профиль Linux или Windows, сервисы SSH, FTP, HTTP, Telnet, SMTP и Redis, порты, отображаемые версии и тестовые учётные данные. Для HTTP и Redis можно оставить анонимный доступ или задать тестовые учётные данные. Для SSH, FTP и Telnet нужны логин и пароль. SMTP-ловушка работает без авторизации. Язык интерфейса переключается между **Русский** и **English**.
+
+### SMTP и Redis
+
+SMTP по умолчанию слушает порт 25. Ловушка выдаёт приветствие и отвечает на команды сеанса, включая EHLO, HELO, MAIL, NOOP, RSET и QUIT. Она отклоняет RCPT и DATA, не принимает почту, не пересылает сообщения и не предлагает AUTH.
+
+Redis по умолчанию слушает порт 6379. Ловушка поддерживает согласование RESP2/RESP3 через HELLO, PING и синтетический INFO. При заданной паре тестовых учётных данных требуется AUTH. В классическом вызове AUTH с одним паролем имя пользователя считается равным `default`. Ловушка не хранит данные и не выполняет произвольные команды. В журнал попадают тип команды и логин при наличии, но не пароли и содержимое запросов.
+
+Для этих протоколов на датчике не нужны дополнительные пакеты. Пример конфигурации содержит анонимный Redis на `10.77.31.2:6379` и SMTP на `10.77.31.3:2525` в режиме Isolated.
+
+### Мониторинг
 
 Alloy отправляет события в Loki, а Grafana показывает дашборд **Honeypot**. Слева вверху видны события по времени, справа — общее число событий. Ниже расположен список ловушек, включая те, к которым ещё не обращались, а внизу — журнал событий. В журнале доступны адреса и порты, протокол, результат, логин при наличии и имя источника из PTR, если его удалось определить. PTR может не совпадать с именем устройства. После остановки датчика его ловушки исчезают из списка примерно через две минуты. Пароли в Loki не отправляются.
 
 Для уведомлений за пределами Grafana настрой в **Grafana Alerting** точку контакта и политику уведомлений. В комплекте есть правило **Honeypot inbound activity**.
 
+### Проверки исходного кода
+
+Из каталога исходного кода с установленными зависимостями Python запусти:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## Одна машина Linux / Ubuntu
 
-Инструкции рассчитаны на Ubuntu с systemd и доступом к APT. Скачай **Source code** из [релиза v0.5.0](https://github.com/notfounddd/honeypot/releases/tag/v0.5.0), распакуй архив и открой каталог с `deploy/setup.sh`.
+Инструкции рассчитаны на Ubuntu с systemd и доступом к APT. Скачай **Source code** из [релиза v0.6.0](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), распакуй архив и открой каталог с `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -33,6 +51,13 @@ sudo sh deploy/setup.sh --local
 
 ### Проверка
 
+`doctor` проверяет службы systemd, применённый маршрут Alloy или SSH-туннель и готовность Loki. Проверка локальной Grafana носит информационный характер. Команда не создаёт тестовых событий и возвращает код 1 при сбое обязательной проверки. Для машинного вывода используй второй вариант.
+
+```bash
+sudo honeypot doctor
+sudo honeypot --json doctor
+```
+
 ```bash
 systemctl is-active honeypot alloy loki grafana-server
 curl -fsS --max-time 5 http://127.0.0.1:3100/ready
@@ -45,6 +70,30 @@ sudo journalctl -u honeypot -u alloy -n 50 --no-pager
 ping -c 1 DECOY_IP
 curl -fsSI --max-time 5 http://DECOY_IP:80/
 ```
+
+Для примера Isolated выполни на датчике проверки Redis и SMTP. При использовании LAN подставь адреса и порты своих ловушек. Если установлен клиент `redis-cli`, проверь оба варианта протокола и ответ INFO.
+
+```bash
+timeout 5s redis-cli -2 -h 10.77.31.2 -p 6379 PING
+timeout 5s redis-cli -3 -h 10.77.31.2 -p 6379 PING
+timeout 5s redis-cli -h 10.77.31.2 -p 6379 INFO server
+```
+
+Ожидай `PONG` и синтетические сведения о сервере. Проверка SMTP использует стандартную библиотеку Python и не передаёт тело письма.
+
+```bash
+python3 - <<'PY'
+import smtplib
+
+with smtplib.SMTP("10.77.31.3", 2525, timeout=5) as smtp:
+    print("EHLO", smtp.ehlo()[0])
+    print("MAIL", smtp.mail("sender@example.test")[0])
+    print("RCPT", smtp.rcpt("recipient@example.test")[0])
+    print("DATA", smtp.docmd("DATA")[0])
+PY
+```
+
+Ожидай коды 250, 250, 550 и 554 соответственно. Запросы создадут события в дашборде.
 
 На самой Ubuntu открой [Grafana](http://127.0.0.1:3000/d/honeypot). Для доступа с рабочего компьютера подними SSH-туннель, подставив пользователя и адрес датчика.
 
@@ -76,10 +125,10 @@ Ubuntu A запускает ловушки и Alloy. Ubuntu B принимает
 
 ### Ubuntu B — мониторинг
 
-Скачай `honeypot-monitoring-v0.5.0.tar.gz` из [релиза](https://github.com/notfounddd/honeypot/releases/tag/v0.5.0), перенеси на B и выполни:
+Скачай `honeypot-monitoring-v0.6.0.tar.gz` из [релиза](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), перенеси на B и выполни:
 
 ```bash
-tar -xzf honeypot-monitoring-v0.5.0.tar.gz
+tar -xzf honeypot-monitoring-v0.6.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -88,7 +137,7 @@ sudo sh install.sh
 
 ### Ubuntu A — датчик и SSH-туннель
 
-Распакуй исходный код v0.5.0 на A, открой каталог с `deploy/setup.sh` и выполни:
+Распакуй исходный код v0.6.0 на A, открой каталог с `deploy/setup.sh` и выполни:
 
 ```bash
 sudo sh deploy/setup.sh --remote
@@ -101,6 +150,8 @@ sudo sh deploy/setup.sh --remote
 Настрой адреса ловушек через `sudo honeypot tui` по инструкции LAN из первого раздела. Если мастер прервался, после исправления причины повтори `sudo honeypot setup-remote`. Для обновления датчика распакуй новую версию и снова выполни `sudo sh deploy/setup.sh --remote`. На B обнови комплект командой `sudo sh install.sh --provision-only` из каталога новой версии.
 
 ### Проверка и диагностика
+
+На A проверь конфигурацию, службы, маршрут Alloy, туннель и готовность Loki командой `sudo honeypot doctor`. Для вывода JSON используй `sudo honeypot --json doctor`. Команда не создаёт тестовых событий. Для проверки доставки создай событие отдельно.
 
 На A проверь туннель и службы.
 

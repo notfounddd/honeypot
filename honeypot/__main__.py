@@ -12,13 +12,19 @@ from .config import DEFAULT_PATH, load
 def main():
     parser = argparse.ArgumentParser(description="Configure and run Linux honeypots")
     parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--json", action="store_true", help="Return machine-readable output for doctor")
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
     parser.add_argument("command", choices=["tui", "check", "collector-apply", "tunnel-keygen",
-                                           "tunnel-run", "setup-local", "setup-remote",
+                                           "tunnel-run", "setup-local", "setup-remote", "doctor",
                                            "run", "network-up", "network-down", "_run-in-namespace"])
     args = parser.parse_args()
+    if args.json and args.command != "doctor":
+        parser.error("--json applies only to doctor")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
+        if args.command == "doctor":
+            from .doctor import run
+            return run(args.config, as_json=args.json)
         if args.command == "tui":
             from .tui import edit
             edit(args.config)

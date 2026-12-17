@@ -4,7 +4,8 @@ import subprocess
 import textwrap
 
 from .config import (
-    DEFAULT_LOKI_URL, DEFAULT_PATH, PERSONAS, PORTS, load, loki_push_url, pool_addresses,
+    AUTH_OPTIONAL, AUTH_REQUIRED, DEFAULT_LOKI_URL, DEFAULT_PATH, PERSONAS, PORTS,
+    load, loki_push_url, pool_addresses,
     save, validate, validate_tunnel,
 )
 from .i18n import DEFAULT_LANGUAGE, translate
@@ -178,9 +179,14 @@ def service_form(ui, os_name, current=None):
     version_label = translate(ui.language, "displayed version")
     port = int(ui.field(f"{protocol}: {port_label}", current.get("port", PORTS[protocol])))
     version = ui.field(f"{protocol}: {version_label}", current.get("version", PERSONAS[os_name][protocol]))
-    username = ui.field("Decoy login (optional for HTTP)", current.get("username", ""))
-    password = ui.field("Decoy password", current.get("password", ""), secret=True) if username else ""
-    return dict(protocol=protocol, port=port, version=version, username=username, password=password)
+    service = dict(protocol=protocol, port=port, version=version)
+    if protocol in AUTH_REQUIRED | AUTH_OPTIONAL:
+        prompt = "Decoy login (optional)" if protocol in AUTH_OPTIONAL else "Decoy login"
+        username = ui.field(prompt, current.get("username", ""))
+        if username:
+            service["username"] = username
+            service["password"] = ui.field("Decoy password", current.get("password", ""), secret=True)
+    return service
 
 
 def host_form(ui, config, current=None):

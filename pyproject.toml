@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "honeypot"
-version = "0.5.0"
+version = "0.6.0"
 description = "Linux multi-address honeypot for defensive monitoring"
 requires-python = ">=3.11"
 dependencies = ["paramiko>=3.5,<6"]

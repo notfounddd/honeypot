@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .config import PORTS
 from .network import NetworkMonitor
 from .services import serve
 from .topology import DECOY_LINK
@@ -61,7 +62,8 @@ class EventSink:
         if "dest_port" not in values and "port" in event:
             values["dest_port"] = event["port"]
         if "transport" not in values:
-            values["transport"] = "tcp" if values.get("protocol") in {"ssh", "ftp", "http", "telnet"} else values.get("protocol")
+            protocol = values.get("protocol")
+            values["transport"] = "tcp" if protocol in PORTS else protocol
         try:
             self.queue.put_nowait(values)
         except asyncio.QueueFull:

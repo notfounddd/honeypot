@@ -9,7 +9,8 @@
       "os": "linux",
       "services": [
         {"protocol": "ssh", "port": 22, "version": "OpenSSH_9.6p1 Ubuntu", "username": "demo", "password": "example-decoy"},
-        {"protocol": "http", "port": 80, "version": "nginx/1.26.3"}
+        {"protocol": "http", "port": 80, "version": "nginx/1.26.3"},
+        {"protocol": "redis", "port": 6379, "version": "7.4.0"}
       ]
     },
     {
@@ -18,7 +19,8 @@
       "os": "windows",
       "services": [
         {"protocol": "ftp", "port": 21, "version": "Microsoft FTP Service", "username": "demo", "password": "example-decoy"},
-        {"protocol": "telnet", "port": 23, "version": "Microsoft Telnet Service", "username": "demo", "password": "example-decoy"}
+        {"protocol": "telnet", "port": 23, "version": "Microsoft Telnet Service", "username": "demo", "password": "example-decoy"},
+        {"protocol": "smtp", "port": 2525, "version": "Microsoft ESMTP MAIL Service"}
       ]
     }
   ]

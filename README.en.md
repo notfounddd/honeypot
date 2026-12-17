@@ -4,15 +4,33 @@ English | [Русский](README.md)
 
 ## Description
 
-Honeypot runs multiple network decoys on one Linux host. The terminal UI lets you set an IP, hostname, Linux or Windows persona, SSH, FTP, HTTP or Telnet services, ports, displayed versions and test credentials. HTTP supports anonymous access or Basic Auth. The other services require a login and password. Switch the interface language between **English** and **Русский**.
+Honeypot runs multiple network decoys on one Linux host. The terminal UI lets you set an IP, hostname, Linux or Windows persona, SSH, FTP, HTTP, Telnet, SMTP or Redis services, ports, displayed versions and test credentials. HTTP and Redis support anonymous access or a test credential pair. SSH, FTP and Telnet require a login and password. The SMTP decoy runs without authentication. Switch the interface language between **English** and **Русский**.
+
+### SMTP and Redis
+
+SMTP defaults to port 25. The decoy sends a greeting and responds to session commands including EHLO, HELO, MAIL, NOOP, RSET and QUIT. It rejects RCPT and DATA, accepts no mail, does not relay messages and does not offer AUTH.
+
+Redis defaults to port 6379. The decoy supports RESP2/RESP3 negotiation through HELLO, PING and synthetic INFO. If you configure a test credential pair, AUTH is required. A classic password-only AUTH uses `default` as the username. The decoy stores no data and executes no arbitrary commands. Logs can include the command name and login, but omit passwords and request contents.
+
+The sensor needs no additional packages for these protocols. The example configuration includes anonymous Redis at `10.77.31.2:6379` and SMTP at `10.77.31.3:2525` in Isolated mode.
+
+### Monitoring
 
 Alloy sends events to Loki, and Grafana displays the **Honeypot** dashboard. The graph at the top left shows events over time and the total appears on the right. The inventory below includes quiet decoys, and the event log is at the bottom. Events include addresses and ports, protocol, result, login when available, and the source PTR name when it can be resolved. A PTR name may differ from the device name. Decoys disappear from the inventory about two minutes after their sensor stops. Passwords are not sent to Loki.
 
 To receive notifications outside Grafana, configure a contact point and notification policy in **Grafana Alerting**. The kit includes the **Honeypot inbound activity** rule.
 
+### Source tests
+
+From the source directory with the Python dependencies installed, run:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## One Linux / Ubuntu machine
 
-These steps use Ubuntu with systemd and APT access. Download **Source code** from the [v0.5.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.5.0), extract it and open the directory containing `deploy/setup.sh`.
+These steps use Ubuntu with systemd and APT access. Download **Source code** from the [v0.6.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -33,6 +51,13 @@ The service loads nftables rules for the decoy addresses and blocks inbound traf
 
 ### Verify
 
+`doctor` checks systemd services, the applied Alloy route or SSH tunnel, and Loki readiness. Local Grafana health is informational. The command emits no test event and exits with code 1 if a required check fails. Use the second form for machine-readable output.
+
+```bash
+sudo honeypot doctor
+sudo honeypot --json doctor
+```
+
 ```bash
 systemctl is-active honeypot alloy loki grafana-server
 curl -fsS --max-time 5 http://127.0.0.1:3100/ready
@@ -45,6 +70,30 @@ From another LAN machine, replace `DECOY_IP` and the port with the HTTP decoy's 
 ping -c 1 DECOY_IP
 curl -fsSI --max-time 5 http://DECOY_IP:80/
 ```
+
+For the Isolated example, run the Redis and SMTP checks on the sensor. For LAN mode, substitute your decoy addresses and ports. If `redis-cli` is installed, check both protocol versions and INFO.
+
+```bash
+timeout 5s redis-cli -2 -h 10.77.31.2 -p 6379 PING
+timeout 5s redis-cli -3 -h 10.77.31.2 -p 6379 PING
+timeout 5s redis-cli -h 10.77.31.2 -p 6379 INFO server
+```
+
+Expect `PONG` and synthetic server information. The SMTP check uses the Python standard library and sends no message body.
+
+```bash
+python3 - <<'PY'
+import smtplib
+
+with smtplib.SMTP("10.77.31.3", 2525, timeout=5) as smtp:
+    print("EHLO", smtp.ehlo()[0])
+    print("MAIL", smtp.mail("sender@example.test")[0])
+    print("RCPT", smtp.rcpt("recipient@example.test")[0])
+    print("DATA", smtp.docmd("DATA")[0])
+PY
+```
+
+Expect codes 250, 250, 550 and 554 respectively. The requests create dashboard events.
 
 On Ubuntu, open [Grafana](http://127.0.0.1:3000/d/honeypot). From your workstation, open an SSH tunnel using the sensor's user and address.
 
@@ -76,10 +125,10 @@ Ubuntu A runs the decoys and Alloy. Ubuntu B stores events in Loki and displays 
 
 ### Ubuntu B — monitoring
 
-Download `honeypot-monitoring-v0.5.0.tar.gz` from the [release](https://github.com/notfounddd/honeypot/releases/tag/v0.5.0), transfer it to B and run
+Download `honeypot-monitoring-v0.6.0.tar.gz` from the [release](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), transfer it to B and run
 
 ```bash
-tar -xzf honeypot-monitoring-v0.5.0.tar.gz
+tar -xzf honeypot-monitoring-v0.6.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -88,7 +137,7 @@ The kit installs Grafana, Loki and OpenSSH Server, enables their services at boo
 
 ### Ubuntu A — sensor and SSH tunnel
 
-Extract the v0.5.0 source on A, open the directory containing `deploy/setup.sh` and run
+Extract the v0.6.0 source on A, open the directory containing `deploy/setup.sh` and run
 
 ```bash
 sudo sh deploy/setup.sh --remote
@@ -101,6 +150,8 @@ On a trusted console on B, sign in as the specified user. From the extracted `ho
 Configure decoy addresses with `sudo honeypot tui` using the LAN instructions in the first section. If setup is interrupted, fix the cause and rerun `sudo honeypot setup-remote`. To upgrade the sensor, extract the new release and rerun `sudo sh deploy/setup.sh --remote`. On B, update the kit with `sudo sh install.sh --provision-only` from the new kit directory.
 
 ### Verify and troubleshoot
+
+On A, run `sudo honeypot doctor` to check the configuration, services, Alloy route, tunnel and Loki readiness. Use `sudo honeypot --json doctor` for JSON output. The command emits no test event. Create a separate event to verify delivery.
 
 On A, check the tunnel and services.
 
