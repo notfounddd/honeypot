@@ -24,8 +24,8 @@ def main():
             edit(args.config)
             return 0
         if args.command == "network-down":
-            from .topology import namespace_down
-            namespace_down()
+            from .topology import network_down
+            network_down()
             return 0
         if args.command == "collector-apply":
             from .collector import apply_delivery
@@ -44,8 +44,8 @@ def main():
         if args.command == "check":
             print(f"Configuration valid: {len(config['hosts'])} honeypots")
         elif args.command == "network-up":
-            from .topology import namespace_up
-            namespace_up(config)
+            from .topology import network_up
+            network_up(config)
         elif args.command == "run" and (args.service_user or config["network_mode"] == "isolated"):
             command = [sys.executable, "-m", "honeypot", "--config",
                        str(args.config.resolve()), "_run-in-namespace"]

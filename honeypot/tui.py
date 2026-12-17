@@ -4,7 +4,7 @@ import subprocess
 import textwrap
 
 from .config import (
-    DEFAULT_LOKI_URL, PERSONAS, PORTS, load, loki_push_url, pool_addresses,
+    DEFAULT_LOKI_URL, DEFAULT_PATH, PERSONAS, PORTS, load, loki_push_url, pool_addresses,
     save, validate, validate_tunnel,
 )
 from .i18n import DEFAULT_LANGUAGE, translate
@@ -14,29 +14,7 @@ class Cancel(Exception):
     pass
 
 
-# Five-row lettering for the title and three-row lettering for the credit.
-_TITLE_GLYPHS = {
-    "H": ("#   #", "#   #", "#####", "#   #", "#   #"),
-    "O": ("#####", "#   #", "#   #", "#   #", "#####"),
-    "N": ("#   #", "##  #", "# # #", "#  ##", "#   #"),
-    "E": ("#####", "#    ", "#### ", "#    ", "#####"),
-    "Y": ("#   #", "#   #", " ### ", "  #  ", "  #  "),
-    "P": ("#### ", "#   #", "#### ", "#    ", "#    "),
-    "T": ("#####", "  #  ", "  #  ", "  #  ", "  #  "),
-}
-_CREDIT_GLYPHS = {
-    "N": ("# #", "###", "# #"), "O": ("###", "# #", "###"),
-    "T": ("###", " # ", " # "), "D": ("## ", "# #", "## "),
-    "&": ("## ", " # ", "## "), " ": ("   ", "   ", "   "),
-    "C": ("###", "#  ", "###"), "E": ("###", "## ", "###"),
-    "X": ("# #", " # ", "# #"),
-}
-_CREDIT = "create by notddd & codex"
-
-
-def _lettering(word, glyphs):
-    rows = len(next(iter(glyphs.values())))
-    return [" ".join(glyphs[letter][row] for letter in word) for row in range(rows)]
+_CREDIT = "create by notddd"
 
 
 class Screen:
@@ -63,22 +41,10 @@ class Screen:
             self.window.erase()
             height, width = self.window.getmaxyx()
             title_row, first_row = 1, 3
-            if main and height >= 24 and width >= 64:
-                art = _lettering("HONEYPOT", _TITLE_GLYPHS) + _lettering("NOTDDD & CODEX", _CREDIT_GLYPHS)
-                for row, line in enumerate(art):
-                    # Alternate characters give the lettering a dense, terminal-friendly fill.
-                    line = "".join(("%" if (col + row) % 2 else "#") if char == "#" else char
-                                   for col, char in enumerate(line))
-                    self.centered(row, line, curses.A_BOLD)
-                self.centered(len(art), _CREDIT)
-                title_row, first_row = len(art) + 2, len(art) + 4
-            elif main and height >= 12 and width >= 28:
-                self.centered(0, _CREDIT)
-                title_row, first_row = 2, 4
-            elif main and height >= 12 and width >= 12:
+            if main and height >= 12 and width >= 12:
                 credit_lines = textwrap.wrap(_CREDIT, width=width - 3)
                 for row, line in enumerate(credit_lines):
-                    self.put(row, line)
+                    self.centered(row, line)
                 title_row, first_row = len(credit_lines) + 1, len(credit_lines) + 3
             self.put(title_row, title, curses.A_BOLD)
             lines = max(1, height - first_row - 3)
@@ -177,8 +143,9 @@ def tunnel_form(ui, current):
 
 
 def edit_network(ui, config):
-    modes = ["isolated", "existing", "managed"]
+    modes = ["lan", "isolated", "existing", "managed"]
     mode = modes[ui.menu("Network mode", [
+        "LAN: virtual interface for each honeypot",
         "Isolated network namespace and IPv4 pool",
         "Addresses configured on an existing Linux interface",
         "Add reserved IPv4 aliases to a Linux interface",
@@ -191,7 +158,8 @@ def edit_network(ui, config):
     else:
         updated["interface"] = ui.field(
             "Linux ingress interface", config.get("interface", ""),
-            hint="Use free IPs and ports. Administrative SSH often uses port 22.",
+            hint=("Use free IPv4 addresses in the LAN subnet. Example SSH port: 2222."
+                  if mode == "lan" else "Use free IPs and ports. Administrative SSH often uses port 22."),
         )
         if mode == "managed":
             updated["prefix_length"] = int(ui.field("Prefix for the reserved aliases", config.get("prefix_length", 32)))
@@ -246,6 +214,9 @@ def host_form(ui, config, current=None):
 
 def edit(path):
     config = load(path) if path.exists() else new_config()
+    managed_addresses = set()
+    if path == DEFAULT_PATH and config["network_mode"] == "managed":
+        managed_addresses = {(config["interface"], host["ip"]) for host in config["hosts"]}
 
     def session(window):
         nonlocal config
@@ -287,6 +258,14 @@ def edit(path):
                     config = {**config, "language": selected}
                     ui.language = selected
                 elif choice in (5, 6, 7):
+                    if config["network_mode"] == "lan":
+                        from .topology import validate_lan
+                        # The running managed service removes its aliases on restart.
+                        active = managed_addresses and subprocess.run(
+                            ["systemctl", "is-active", "--quiet", "honeypot.service"],
+                            check=False,
+                        ).returncode == 0
+                        validate_lan(config, releasing=managed_addresses if active else ())
                     save(path, config)
                     return choice
                 elif choice == 8:
@@ -303,7 +282,7 @@ def edit(path):
                 message = ""
             except Cancel:
                 message = translate(ui.language, "Cancelled")
-            except (ValueError, KeyError, OSError) as exc:
+            except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
                 ui.menu(str(exc), ["Back"])
                 message = ""
 

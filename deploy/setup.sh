@@ -37,12 +37,16 @@ if [ "$mode" = remote ] && [ ! -t 0 ]; then
 fi
 
 cd "$(dirname "$0")/.."
+was_active=false
+if systemctl is-active --quiet honeypot; then
+    was_active=true
+fi
 if [ "$mode" = local ]; then
     sh deploy/monitoring/install.sh
 else
     sh deploy/monitoring/setup-grafana-apt.sh
 fi
-DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 util-linux openssh-client
+DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 nftables util-linux openssh-client
 sh deploy/install.sh
 
 if [ ! -e /etc/honeypot/config.json ]; then
@@ -50,3 +54,6 @@ if [ ! -e /etc/honeypot/config.json ]; then
     echo 'Loaded the example decoys. Edit them with sudo honeypot tui.'
 fi
 honeypot "setup-$mode"
+if [ "$was_active" = true ]; then
+    systemctl restart honeypot
+fi

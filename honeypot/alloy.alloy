@@ -32,6 +32,9 @@ loki.process "honeypot" {
       packet_bytes = "packet_bytes",
       source_mac = "source_mac",
       method = "method",
+      sensor_id = "sensor_id",
+      inventory_ts = "inventory_ts",
+      services = "services",
     }
   }
 
@@ -51,7 +54,7 @@ loki.process "honeypot" {
 
   stage.template {
     source = "sanitized"
-    template = "{{ dict \"honeypot_event\" \"1\" \"honeypot\" .honeypot \"host_os\" .host_os \"source_ip\" .source_ip \"source_hostname\" .source_hostname \"source_port\" .source_port \"dest_ip\" .dest_ip \"dest_port\" .dest_port \"protocol\" .protocol \"action\" .action \"login\" .login \"status\" .status \"transport\" .transport \"sensor\" .sensor \"tcp_flags\" .tcp_flags \"icmp_type\" .icmp_type \"icmp_code\" .icmp_code \"packet_bytes\" .packet_bytes \"source_mac\" .source_mac \"method\" .method | toJson }}"
+    template = "{{ dict \"honeypot_event\" \"1\" \"honeypot\" .honeypot \"host_os\" .host_os \"source_ip\" .source_ip \"source_hostname\" .source_hostname \"source_port\" .source_port \"dest_ip\" .dest_ip \"dest_port\" .dest_port \"protocol\" .protocol \"action\" .action \"login\" .login \"status\" .status \"transport\" .transport \"sensor\" .sensor \"tcp_flags\" .tcp_flags \"icmp_type\" .icmp_type \"icmp_code\" .icmp_code \"packet_bytes\" .packet_bytes \"source_mac\" .source_mac \"method\" .method \"sensor_id\" .sensor_id \"inventory_ts\" .inventory_ts \"services\" .services | toJson }}"
   }
 
   stage.output {

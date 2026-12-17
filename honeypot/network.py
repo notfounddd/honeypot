@@ -92,15 +92,15 @@ class NetworkMonitor:
             if isinstance(host, Mapping) and "ip" in host
         }
         self._added: list[str] = []
-        self._sock: socket.socket | None = None
+        self._sockets: list[socket.socket] = []
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_event: dict[tuple[object, ...], float] = {}
 
     async def start(self) -> None:
         if not self.interface:
             raise ValueError("An ingress network interface is required")
-        if self.network_mode not in {"existing", "managed"}:
-            raise ValueError("network_mode must be 'existing' or 'managed'")
+        if self.network_mode not in {"existing", "managed", "lan"}:
+            raise ValueError("network_mode must be 'existing', 'managed' or 'lan'")
         if not 1 <= self.prefix_length <= 32:
             raise ValueError("prefix_length must be between 1 and 32")
         if not self.addresses:
@@ -126,32 +126,30 @@ class NetworkMonitor:
                     f"Configured honeypot IPs are not assigned to this VM: {', '.join(sorted(missing))}"
                 )
 
-        try:
-            sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003))
-        except Exception:
-            await self._remove_added()
-            raise
-        try:
-            sock.bind((self.interface, 0x0003))
-            sock.setblocking(False)
-        except Exception:
-            sock.close()
-            await self._remove_added()
-            raise
-        self._sock = sock
         self._loop = asyncio.get_running_loop()
-        self._loop.add_reader(sock.fileno(), self._read_packet)
+        interfaces = [self.interface, "lo"] if self.network_mode == "lan" else [self.interface]
+        try:
+            for interface in interfaces:
+                sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003))
+                self._sockets.append(sock)
+                sock.bind((interface, 0x0003))
+                sock.setblocking(False)
+                self._loop.add_reader(sock.fileno(), self._read_packet, sock)
+        except Exception:
+            await self.close()
+            raise
 
     async def close(self) -> None:
-        if self._sock is not None:
+        for sock in self._sockets:
             if self._loop is not None:
-                self._loop.remove_reader(self._sock.fileno())
-            self._sock.close()
-            self._sock = None
+                self._loop.remove_reader(sock.fileno())
+            sock.close()
+        self._sockets.clear()
         await self._remove_added()
 
     async def _assigned_addresses(self) -> set[str]:
-        output = await self._ip_command("-o", "-4", "addr", "show", "dev", self.interface, check=False)
+        device = () if self.network_mode == "lan" else ("dev", self.interface)
+        output = await self._ip_command("-o", "-4", "addr", "show", *device, check=False)
         assigned: set[str] = set()
         for token in output.split():
             try:
@@ -179,12 +177,10 @@ class NetworkMonitor:
             except OSError:
                 LOGGER.exception("Could not remove managed honeypot address %s", address)
 
-    def _read_packet(self) -> None:
-        if self._sock is None:
-            return
+    def _read_packet(self, sock: socket.socket) -> None:
         for _ in range(64):
             try:
-                packet, address = self._sock.recvfrom(65535)
+                packet, address = sock.recvfrom(65535)
             except BlockingIOError:
                 return
             except OSError:

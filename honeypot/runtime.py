@@ -1,17 +1,21 @@
 import asyncio
 import errno
+import hashlib
 import ipaddress
 import json
 import logging
 import signal
+import socket
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 from .network import NetworkMonitor
 from .services import serve
 from .topology import DECOY_LINK
 
 LOGGER = logging.getLogger(__name__)
+INVENTORY_INTERVAL = 30
 EVENT_FIELDS = {
     "source_ip", "source_port", "dest_port", "action", "protocol", "status", "login",
     "method", "sensor", "ip_protocol_number", "packet_bytes",
@@ -102,6 +106,28 @@ class EventSink:
                 self.queue.task_done()
 
 
+async def publish_inventory(hosts, listening):
+    try:
+        machine = Path("/etc/machine-id").read_bytes().strip()
+    except OSError:
+        machine = b""
+    identity = machine or socket.gethostname().encode()
+    sensor_id = hashlib.sha256(b"honeypot-inventory\0" + identity).hexdigest()[:20]
+    while True:
+        timestamp = time.time()
+        for address, host in hosts.items():
+            ports = listening[address]
+            row = {
+                "honeypot_event": 1, "honeypot": host["hostname"], "dest_ip": address,
+                "host_os": host["os"], "protocol": "inventory", "action": "inventory",
+                "status": "active" if ports else "unavailable",
+                "sensor_id": sensor_id, "inventory_ts": timestamp,
+                "services": ", ".join(ports) or "—",
+            }
+            print(json.dumps(row, separators=(",", ":"), ensure_ascii=True), flush=True)
+        await asyncio.sleep(INVENTORY_INTERVAL)
+
+
 async def run(config):
     if config["network_mode"] == "isolated":
         config = {**config, "network_mode": "existing", "interface": DECOY_LINK}
@@ -123,6 +149,8 @@ async def run(config):
 
     monitor = NetworkMonitor(config, packet)
     servers = []
+    listening = {address: [] for address in hosts}
+    lifecycle = []
     conflicts = 0
     try:
         await monitor.start()
@@ -130,6 +158,7 @@ async def run(config):
             for service in host["services"]:
                 try:
                     servers.append(await serve(host, service, emitter(host)))
+                    listening[host["ip"]].append(f"{service['protocol'].upper()}:{service['port']}")
                 except OSError as exc:
                     if exc.errno != errno.EADDRINUSE:
                         raise
@@ -144,11 +173,15 @@ async def run(config):
         if conflicts:
             message += f", {conflicts} port conflicts"
         LOGGER.info("Ready: %s", message)
-        done, _ = await asyncio.wait([asyncio.create_task(stopped.wait()), *writers],
-                                     return_when=asyncio.FIRST_COMPLETED)
+        lifecycle = [asyncio.create_task(stopped.wait()),
+                     asyncio.create_task(publish_inventory(hosts, listening))]
+        done, _ = await asyncio.wait([*lifecycle, *writers], return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
     finally:
+        for task in lifecycle:
+            task.cancel()
+        await asyncio.gather(*lifecycle, return_exceptions=True)
         for server in servers:
             server.close()
         await asyncio.gather(*(server.wait_closed() for server in servers))

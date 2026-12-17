@@ -15,9 +15,24 @@ from pathlib import Path
 DATASOURCE_UID = "qeeqbox-loki"
 DASHBOARD_UID = "honeypot"
 ALERT_UID = "honeypot-activity"
-# Keep historical streams visible after upgrading the collector.
+# Keep historical interaction streams visible after upgrading the collector.
 STREAM_SELECTOR = ('{job=~"honeypot|honeypot-lab"} '
-                   '| (honeypot_event="1" or honeypot_lab="1") | json | __error__=""')
+                   '| (honeypot_event="1" or honeypot_lab="1") | protocol!="inventory" '
+                   '| json | __error__=""')
+
+
+def _inventory_query() -> str:
+    # Each heartbeat carries its timestamp. Pick the latest metadata for each
+    # sensor/address, including when a hostname or service changes.
+    heartbeats = (
+        '{job="honeypot", honeypot_event="1", protocol="inventory"} '
+        '| json inv_sensor="sensor_id", inv_ip="dest_ip", inv_name="honeypot", '
+        'inv_os="host_os", inv_services="services", inv_ts="inventory_ts" '
+        '| unwrap inv_ts | __error__="" [2m]'
+    )
+    metadata = "sensor_host, inv_sensor, inv_ip, inv_name, inv_os, inv_services"
+    return (f"topk by (inv_sensor, inv_ip) (1, "
+            f"max by ({metadata}) (max_over_time({heartbeats})))")
 
 
 def _dashboard(uid=DATASOURCE_UID) -> dict:
@@ -34,28 +49,37 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
         },
         {
             "id": 2,
-            "type": "bargauge",
-            "title": "Топ-10 адресов источника",
+            "type": "stat",
+            "title": "Количество событий",
             "datasource": datasource,
             "gridPos": {"x": 16, "y": 0, "w": 8, "h": 9},
-            "fieldConfig": {"defaults": {"displayName": "${__field.labels.source_ip}", "min": 0, "decimals": 0}, "overrides": []},
-            "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": False, "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""}},
-            "targets": [{"refId": "A", "expr": f"topk(10, sum by (source_ip) (count_over_time({selector} | source_ip!=\"\" [$__range])))", "queryType": "instant"}],
+            "fieldConfig": {"defaults": {"decimals": 0}, "overrides": []},
+            "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""}, "colorMode": "none", "graphMode": "none"},
+            "targets": [{"refId": "A", "expr": f"sum(count_over_time({selector} [$__range])) or vector(0)", "queryType": "instant", "instant": True}],
         },
         {
             "id": 3,
-            "type": "timeseries",
-            "title": "Попытки входа",
+            "type": "table",
+            "title": "Активные honeypot",
             "datasource": datasource,
-            "gridPos": {"x": 0, "y": 9, "w": 12, "h": 8},
-            "targets": [{"refId": "A", "expr": f"sum by (honeypot, protocol, status) (count_over_time({selector} | action=\"login\" [$__interval]))", "legendFormat": "{{honeypot}} · {{protocol}} · {{status}}"}],
+            "gridPos": {"x": 0, "y": 9, "w": 24, "h": 8},
+            "targets": [{"refId": "A", "expr": _inventory_query(), "queryType": "instant", "instant": True}],
+            "transformations": [
+                {"id": "labelsToFields", "options": {"mode": "columns"}},
+                {"id": "organize", "options": {
+                    "excludeByName": {"Time": True, "Value": True, "inv_sensor": True},
+                    "indexByName": {"inv_name": 0, "inv_ip": 1, "inv_os": 2, "inv_services": 3, "sensor_host": 4},
+                    "renameByName": {"inv_name": "Имя", "inv_ip": "IP-адрес", "inv_os": "ОС",
+                                     "inv_services": "Сервисы", "sensor_host": "Датчик"},
+                }},
+            ],
         },
         {
             "id": 4,
             "type": "logs",
             "title": "События взаимодействия",
             "datasource": datasource,
-            "gridPos": {"x": 12, "y": 9, "w": 12, "h": 8},
+            "gridPos": {"x": 0, "y": 17, "w": 24, "h": 14},
             "options": {"showTime": True, "sortOrder": "Descending", "wrapLogMessage": True, "enableLogDetails": True},
             "targets": [{"refId": "A", "expr": selector}],
         },
