@@ -133,6 +133,8 @@ async def publish_inventory(hosts, listening):
 async def run(config):
     if config["network_mode"] == "isolated":
         config = {**config, "network_mode": "existing", "interface": DECOY_LINK}
+    elif config["network_mode"] == "routed":
+        config = {**config, "network_mode": "lan"}
     loop = asyncio.get_running_loop()
     stopped = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):

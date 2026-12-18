@@ -29,7 +29,7 @@ SSH_USER = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}\Z")
 def pool_addresses(cidr):
     pool = ipaddress.IPv4Network(cidr)
     if not 24 <= pool.prefixlen <= 30 or not any(pool.subnet_of(net) for net in PRIVATE):
-        raise ValueError("isolated pool must be an RFC1918 IPv4 subnet with prefix /24–/30")
+        raise ValueError("pool must be an RFC1918 IPv4 subnet with prefix /24–/30")
     iterator = pool.hosts()
     gateway = next(iterator)
     return pool, gateway, iterator
@@ -95,13 +95,13 @@ def validate(config):
     if config.get("language", "en") not in ("en", "ru"):
         raise ValueError("language must be en or ru")
     mode = config.get("network_mode")
-    if mode not in {"isolated", "existing", "managed", "lan"}:
-        raise ValueError("network_mode must be lan, isolated, existing or managed")
+    if mode not in {"isolated", "existing", "managed", "lan", "routed"}:
+        raise ValueError("network_mode must be lan, routed, isolated, existing or managed")
     if not isinstance(config.get("resolve_hostname", True), bool):
         raise ValueError("resolve_hostname must be true or false")
-    if mode == "isolated":
+    if mode in ("isolated", "routed"):
         pool, gateway, _ = pool_addresses(config["pool"])
-    elif not IFACE.fullmatch(config.get("interface", "")):
+    if mode != "isolated" and not IFACE.fullmatch(config.get("interface", "")):
         raise ValueError("invalid ingress interface name")
     prefix = config.get("prefix_length", 32)
     if type(prefix) is not int or not 1 <= prefix <= 32:
@@ -114,7 +114,7 @@ def validate(config):
         ip = ipaddress.IPv4Address(host["ip"])
         if ip.is_multicast or ip.is_unspecified or ip.is_reserved or ip.is_link_local:
             raise ValueError(f"unsupported decoy IPv4 address: {ip}")
-        if mode == "isolated" and (ip not in pool or ip in (pool.network_address, pool.broadcast_address, gateway)):
+        if mode in ("isolated", "routed") and (ip not in pool or ip in (pool.network_address, pool.broadcast_address, gateway)):
             raise ValueError(f"{ip} is outside the usable decoy addresses in {pool}")
         name = host["hostname"]
         if not isinstance(name, str) or not HOSTNAME.fullmatch(name) or name.lower() in names or ip in ips:

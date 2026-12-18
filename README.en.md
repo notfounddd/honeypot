@@ -33,8 +33,9 @@ Use the up and down arrow keys to move, Enter to select, and Esc to return from 
 
 ### Network and service settings
 
-**Network settings** offers four modes.
+**Network settings** offers five modes.
 
+- **Routed Network** uses a separate IPv4 pool and DHCP Option 121 routes.
 - **LAN** creates a virtual interface for each decoy. Choose an active LAN interface and free addresses in its subnet. Clients on that LAN need no manual routes.
 - **Isolated network namespace** creates a separate Linux network from a private IPv4 CIDR subnet such as `10.77.31.0/29`. Clients outside the sensor may need routing.
 - **Addresses configured on an existing Linux interface** uses addresses already assigned to the selected interface.
@@ -60,6 +61,31 @@ In **SSH tunnel**, select **On** or **Off**. When enabling it, set the fields in
 | **Loki port on SSH server** | Usually `3100`. |
 
 Select **Save changes** to return to the main menu, then **Save and apply Loki delivery**. See [Manual tunnel setup](#manual-tunnel-setup) for key preparation. The two-machine installer creates a key and prints the commands to authorize it.
+
+### Routed Network via DHCP
+
+Use the `main` branch after v0.6.0. Upgrade the sensor with `sudo sh deploy/install.sh`. In `sudo honeypot tui` select **Network settings → Routed network with DHCP route advertisement**. Enter the pool `10.77.31.0/29`, interface `ens33` and decoy addresses in the pool. The first usable address is reserved. Select **Save and restart decoys**.
+
+Ubuntu assigns local virtual addresses and filters traffic with nftables. No IP forwarding or NAT is needed. Reserve the sensor IP in DHCP. Clients and sensor must share a LAN and gateway. Generate the routes on the sensor.
+
+```bash
+sudo honeypot dhcp-config > routes.conf
+cat routes.conf
+```
+
+Copy `routes.conf` and `deploy/dhcp_apply.py` to an existing dnsmasq DHCP server loading `/etc/dnsmasq.d/*.conf`. The helper supports one client and replaces its previous Honeypot setting. Substitute the client MAC. Check that the client has no other Option 121 routes to preserve. The helper validates the file and restarts dnsmasq. It does not configure VMware DHCP. Do not start a second DHCP server on VMnet8.
+
+```bash
+sudo python3 dhcp_apply.py 02:00:00:00:00:01 < routes.conf
+```
+
+After lease renewal, an Option 121 client automatically receives /32 routes via the sensor and retains the original default gateway. Each export supports up to 27 decoys. Repeat export and application when addresses change. To undo, run `sudo python3 dhcp_apply.py --remove` on the DHCP server and renew the lease. Verify on the client
+
+```bash
+ip route get 10.77.31.2
+ip route show default
+ping -c 3 10.77.31.2
+```
 
 ### SMTP and Redis
 

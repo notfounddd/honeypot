@@ -144,26 +144,31 @@ def tunnel_form(ui, current):
 
 
 def edit_network(ui, config):
-    modes = ["lan", "isolated", "existing", "managed"]
+    modes = ["lan", "isolated", "existing", "managed", "routed"]
     mode = modes[ui.menu("Network mode", [
         "LAN: virtual interface for each honeypot",
         "Isolated network namespace and IPv4 pool",
         "Addresses configured on an existing Linux interface",
         "Add reserved IPv4 aliases to a Linux interface",
+        "Routed network with DHCP route advertisement",
     ])]
     updated = {**config, "network_mode": mode}
-    if mode == "isolated":
-        cidr = ui.field("Isolated IPv4 subnet in CIDR notation", config.get("pool", "10.77.31.0/29"))
+    if mode in ("isolated", "routed"):
+        prompt = "Routed IPv4 subnet in CIDR notation" if mode == "routed" else "Isolated IPv4 subnet in CIDR notation"
+        cidr = ui.field(prompt, config.get("pool", "10.77.31.0/29"))
         pool_addresses(cidr)
         updated["pool"] = cidr
-    else:
+    if mode != "isolated":
         updated["interface"] = ui.field(
             "Linux ingress interface", config.get("interface", ""),
             hint=("Use free IPv4 addresses in the LAN subnet. Example SSH port: 2222."
-                  if mode == "lan" else "Use free IPs and ports. Administrative SSH often uses port 22."),
+                  if mode == "lan" else "Interface facing DHCP clients and the LAN gateway."
+                  if mode == "routed" else "Use free IPs and ports. Administrative SSH often uses port 22."),
         )
         if mode == "managed":
             updated["prefix_length"] = int(ui.field("Prefix for the reserved aliases", config.get("prefix_length", 32)))
+    if mode == "routed":
+        ui.menu("Run sudo honeypot dhcp-config to get DHCP server configuration", ["Continue"])
     updated["resolve_hostname"] = ui.menu("Resolve source hostname using system DNS?", ["Yes", "No"]) == 0
     return updated
 
@@ -192,7 +197,7 @@ def service_form(ui, os_name, current=None):
 def host_form(ui, config, current=None):
     current = current or {}
     default_ip = current.get("ip", "")
-    if not default_ip and config["network_mode"] == "isolated":
+    if not default_ip and config["network_mode"] in ("isolated", "routed"):
         _, _, candidates = pool_addresses(config["pool"])
         occupied = {host["ip"] for host in config["hosts"]}
         default_ip = next((str(ip) for ip in candidates if str(ip) not in occupied), "")

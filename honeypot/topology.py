@@ -120,7 +120,10 @@ def _lan_rules(config, table):
 def lan_up(config):
     if not shutil.which("nft"):
         raise FileNotFoundError("Install the nftables package before enabling Honeypot LAN mode")
-    validate_lan(config)
+    if config["network_mode"] == "routed":
+        routed_link(config)
+    else:
+        validate_lan(config)
     token = secrets.token_hex(8)
     STATE.mkdir(mode=0o700, exist_ok=True)
     with LAN_MARKER.open("x", encoding="ascii") as marker:
@@ -159,7 +162,7 @@ def lan_down():
 
 def network_up(config):
     network_down()
-    if config["network_mode"] == "lan":
+    if config["network_mode"] in ("lan", "routed"):
         lan_up(config)
     elif config["network_mode"] == "isolated":
         namespace_up(config)
@@ -211,3 +214,48 @@ def enter_namespace(argv):
     if not MARKER.exists() or MARKER.read_text().strip() != str(NETNS.stat().st_ino):
         raise RuntimeError("isolated namespace is unavailable; start with systemd or run network-up first")
     os.execvp("ip", ["ip", "netns", "exec", NAMESPACE, *argv])
+
+
+def routed_link(config):
+    if config["network_mode"] != "routed":
+        raise ValueError("Select Routed Network first")
+    dev = config["interface"]
+    pool, _, _ = pool_addresses(config["pool"])
+    links = json.loads(ip("-j", "-4", "addr", "show", capture=True).stdout)
+    addresses = []
+    for link in links:
+        for info in link.get("addr_info", []):
+            address = ipaddress.IPv4Interface(f"{info['local']}/{info['prefixlen']}")
+            if link["ifname"] == dev and "UP" in link["flags"] and info["scope"] == "global":
+                addresses.append(address)
+            if address.network.overlaps(pool):
+                # Allow the running service's dummy addresses during export.
+                if (address.ip.exploded in {h["ip"] for h in config["hosts"]}
+                        and link["ifname"] == "hp-" + address.ip.packed.hex()
+                        and address.network.prefixlen == 32 and _lan_token()):
+                    continue
+                raise ValueError(f"{pool} overlaps {address}")
+    if len(addresses) != 1:
+        raise ValueError(f"{dev}: select an active interface with one global IPv4 address")
+    routes = json.loads(ip("-j", "-4", "route", "show", "table", "main", capture=True).stdout)
+    for route in routes:
+        dst = route.get("dst", "default")
+        if dst != "default" and ipaddress.IPv4Network(dst).overlaps(pool):
+            raise ValueError(f"{pool} overlaps route {dst}")
+    return addresses[0], routes
+
+
+def dhcp_config(config):
+    sensor, routes = routed_link(config)
+    gateways = {r["gateway"] for r in routes if r.get("dst", "default") == "default"
+                and r.get("dev") == config["interface"] and r.get("gateway")}
+    if len(gateways) != 1:
+        raise ValueError("Expected one default gateway on the client interface")
+    gateway = ipaddress.IPv4Address(gateways.pop())
+    if gateway not in sensor.network or gateway == sensor.ip:
+        raise ValueError("Expected an on-link gateway distinct from the sensor")
+    # RFC 3442 clients ignore option 3 when they receive option 121.
+    if len(config["hosts"]) > 27:
+        raise ValueError("Option 121 supports up to 27 host routes in one 255-byte option")
+    entries = ",".join(f"{host['ip']}/32,{sensor.ip}" for host in config["hosts"])
+    return f"dhcp-option=option:classless-static-route,{entries},0.0.0.0/0,{gateway}"
