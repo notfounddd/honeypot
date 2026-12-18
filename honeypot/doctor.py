@@ -155,6 +155,8 @@ def inspect(path: Path):
     except (OSError, UnicodeError, ValueError, KeyError, TypeError, AttributeError):
         return [_check("config", "unhealthy", "Sensor configuration is invalid")]
     checks.append(_check("config", "healthy", "Sensor configuration is valid"))
+    if not config["hosts"]:
+        checks.append(_check("decoys", "skipped", "No decoys configured. Run sudo honeypot tui", required=False))
     settings = validate_tunnel(config.get("ssh_tunnel", {}))
     checks.append(_service("honeypot"))
     if config.get("network_mode") in ("ipvlan", "macvlan"):

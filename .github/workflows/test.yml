@@ -25,7 +25,7 @@ jobs:
         run: python -m pip install .
       - name: Check CLI and test protocols
         run: |
-          honeypot --config deploy/example.json check
+          honeypot --config deploy/default.json check
           python -m unittest discover -s tests -v
       - name: Check installer syntax
         run: |
@@ -39,6 +39,6 @@ jobs:
           sudo apt-get install -y iputils-arping nftables
           work=$(mktemp -d)
           chmod 755 "$work"
-          cp -r honeypot tests "$work/"
+          cp -r honeypot tests deploy/default.json "$work/"
           cd "$work"
           sudo unshare --mount --net --propagation private sh tests/virtual-linux.sh

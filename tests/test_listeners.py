@@ -115,12 +115,12 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
 
 class ConfigurationTests(unittest.TestCase):
     def test_example_enables_both_new_services(self):
-        config = load(Path("deploy/example.json"))
+        config = load(Path("tests/decoys.json"))
         protocols = {s["protocol"] for host in config["hosts"] for s in host["services"]}
         self.assertTrue({"redis", "smtp"} <= protocols)
 
     def test_smtp_cannot_configure_authentication(self):
-        config = load(Path("deploy/example.json"))
+        config = load(Path("tests/decoys.json"))
         smtp = next(service for service in config["hosts"][1]["services"] if service["protocol"] == "smtp")
         smtp.update(username="demo", password="example")
         with self.assertRaisesRegex(ValueError, "authentication is unavailable"):

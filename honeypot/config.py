@@ -109,8 +109,8 @@ def validate(config):
     if type(prefix) is not int or not 1 <= prefix <= 32:
         raise ValueError("prefix_length must be an integer from 1 to 32")
     hosts = config["hosts"]
-    if not isinstance(hosts, list) or not 1 <= len(hosts) <= 64:
-        raise ValueError("configure between 1 and 64 honeypot hosts")
+    if not isinstance(hosts, list) or len(hosts) > 64:
+        raise ValueError("configure up to 64 honeypot hosts")
     names, ips = set(), set()
     for host in hosts:
         ip = ipaddress.IPv4Address(host["ip"])

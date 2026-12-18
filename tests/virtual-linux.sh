@@ -3,6 +3,19 @@
 set -eu
 mount -t tmpfs tmpfs /run
 ip link set lo up
+# A new installation must stay idle with no decoy network or listeners.
+python3 -m honeypot --config default.json network-up
+python3 -m honeypot --config default.json --service-user nobody run &
+idle=$!
+sleep 1
+kill -0 "$idle"
+test "$(cat /proc/$idle/comm)" = sleep
+test -z "$(ip netns list)"
+test -z "$(ip -o link show | grep -v ' lo:' || true)"
+test -z "$(ss -H -lnt)"
+kill "$idle"
+wait "$idle" || test "$?" = 143
+python3 -m honeypot network-down
 ip netns add client
 ip link add lab0 type veth peer name peer0 netns client
 ip addr add 192.0.2.1/24 dev lab0

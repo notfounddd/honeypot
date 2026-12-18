@@ -366,10 +366,10 @@ def edit(path):
                     config = {**config, "language": selected}
                     ui.language = selected
                 elif choice in (5, 6, 7):
-                    if config["network_mode"] in ("ipvlan", "macvlan"):
+                    if config["hosts"] and config["network_mode"] in ("ipvlan", "macvlan"):
                         from .virtual import validate_link
                         validate_link(config)
-                    if config["network_mode"] == "lan":
+                    if config["hosts"] and config["network_mode"] == "lan":
                         from .topology import validate_lan
                         # The running managed service removes its aliases on restart.
                         active = managed_addresses and subprocess.run(
@@ -377,7 +377,7 @@ def edit(path):
                             check=False,
                         ).returncode == 0
                         validate_lan(config, releasing=managed_addresses if active else ())
-                    if config["network_mode"] == "routed":
+                    if config["hosts"] and config["network_mode"] == "routed":
                         from .topology import route_guide
                         validate(config)
                         route_guide(config, replacing_isolated=True)
@@ -409,6 +409,6 @@ def edit(path):
     elif choice == 7:
         from .collector import apply_delivery
         apply_delivery(config)
-    if choice in (5, 6, 7) and config["network_mode"] == "routed":
+    if choice in (5, 6, 7) and config["hosts"] and config["network_mode"] == "routed":
         from .topology import route_guide
         print(route_guide(config, replacing_isolated=True))

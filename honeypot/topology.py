@@ -165,6 +165,8 @@ def lan_down():
 
 def network_up(config):
     network_down()
+    if not config["hosts"]:
+        return
     if config["network_mode"] in ("ipvlan", "macvlan"):
         from . import virtual
         virtual.up(config)
@@ -225,6 +227,8 @@ def enter_namespace(argv):
 
 
 def routed_link(config, *, replacing_isolated=False):
+    if not config["hosts"]:
+        raise ValueError("No decoys configured. Run sudo honeypot tui first.")
     if config["network_mode"] != "routed":
         raise ValueError("Select Routed Network first")
     dev = config["interface"]

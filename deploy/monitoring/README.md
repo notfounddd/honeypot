@@ -8,7 +8,7 @@
 
 ## Установка на одну машину
 
-Распакуй Source code v0.10.0 и из каталога проекта запусти
+Распакуй [исходный код из ветки `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz) и из каталога проекта запусти
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -50,7 +50,7 @@ The v0.10.0 kit installs Grafana, Loki and OpenSSH Server on Ubuntu. Grafana lis
 
 ## Installation on one machine
 
-Extract Source code v0.10.0 and run from the project directory
+Extract the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz) and run from the project directory
 
 ```bash
 sudo sh deploy/setup.sh --local

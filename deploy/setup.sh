@@ -50,8 +50,8 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv ipr
 sh deploy/install.sh
 
 if [ ! -e /etc/honeypot/config.json ]; then
-    install -o root -g honeypot -m 0640 deploy/example.json /etc/honeypot/config.json
-    echo 'Loaded the example decoys. Edit them with sudo honeypot tui.'
+    install -o root -g honeypot -m 0640 deploy/default.json /etc/honeypot/config.json
+    echo 'No decoys configured. Create your first decoy with sudo honeypot tui.'
 fi
 honeypot "setup-$mode"
 if [ "$was_active" = true ]; then

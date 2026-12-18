@@ -11,7 +11,7 @@ from deploy.dhcp_apply import render
 
 class RoutedTests(unittest.TestCase):
     def setUp(self):
-        self.config = json.loads(Path("deploy/example.json").read_text())
+        self.config = json.loads(Path("tests/decoys.json").read_text())
         self.config.update(network_mode="routed", interface="ens33")
         self.links = [dict(ifname="ens33", flags=["UP"], addr_info=[
             dict(local="172.16.169.131", prefixlen=24, scope="global")])]

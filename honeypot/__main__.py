@@ -48,6 +48,13 @@ def main():
             configure(args.config, remote=args.command == "setup-remote")
             return 0
         config = load(args.config)
+        if args.command == "run" and not config["hosts"]:
+            logging.info("No decoys configured. Use sudo honeypot tui to add one and restart.")
+            if not args.service_user:
+                return 0
+            # Keep systemd active without opening sockets or retaining network capabilities.
+            os.execlp("setpriv", "setpriv", "--reuid", args.service_user, "--regid", args.service_user,
+                      "--clear-groups", "--no-new-privs", "--bounding-set=-all", "sleep", "infinity")
         if config["network_mode"] in ("ipvlan", "macvlan"):
             if args.command == "run":
                 from .workers import supervise

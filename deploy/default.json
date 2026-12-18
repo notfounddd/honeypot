@@ -1,0 +1,6 @@
+{
+  "network_mode": "isolated",
+  "pool": "10.77.31.0/29",
+  "resolve_hostname": true,
+  "hosts": []
+}
