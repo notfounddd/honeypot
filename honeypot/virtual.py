@@ -147,6 +147,9 @@ def up(config):
             prefix = ipaddress.IPv4Interface(info["address"]).network.prefixlen
             _run("ip", "-n", name, "addr", "add", f"{host['ip']}/{prefix}", "dev", DEVICE)
             _run("ip", "-n", name, "link", "set", DEVICE, "up")
+            # Refresh LAN neighbor caches when an address moves to a different MAC.
+            _run("ip", "netns", "exec", name, "arping", "-U", "-I", DEVICE,
+                 "-c", "1", "-w", "2", host["ip"])
             if info["gateway"]:
                 _run("ip", "-n", name, "route", "add", "default", "via", info["gateway"], "dev", DEVICE)
     except BaseException:

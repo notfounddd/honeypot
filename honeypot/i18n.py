@@ -3,6 +3,8 @@
 DEFAULT_LANGUAGE = "en"
 
 _RU = {
+    "Number of consecutive reserved IPs including the first": "Число выделенных адресов подряд, включая первый",
+    "Create decoys": "Создать ловушки",
     "Network settings": "Настройки сети",
     "Add honeypot": "Добавить ловушку",
     "Save and exit": "Сохранить и выйти",

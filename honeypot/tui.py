@@ -259,6 +259,15 @@ def host_form(ui, config, current=None):
                 del services[index]
 
 
+def host_batch(host, count):
+    if not 1 <= count <= 64:
+        raise ValueError("Choose between 1 and 64 addresses")
+    first = ipaddress.IPv4Address(host["ip"])
+    return [{**host, "ip": str(first + index),
+             "hostname": host["hostname"] if not index else f"{host['hostname']}-{index + 1}"}
+            for index in range(count)]
+
+
 def edit(path):
     config = load(path) if path.exists() else new_config()
     managed_addresses = set()
@@ -290,7 +299,14 @@ def edit(path):
                     config = edit_network(ui, config)
                 elif choice == 1:
                     host = host_form(ui, config)
-                    candidate = {**config, "hosts": [*config["hosts"], host]}
+                    count = 1
+                    if config["network_mode"] in ("ipvlan", "macvlan"):
+                        count = int(ui.field("Number of consecutive reserved IPs including the first", 1))
+                    batch = host_batch(host, count)
+                    if count > 1 and ui.menu(f"{host['ip']} - {batch[-1]['ip']} ({count})",
+                                             ["Back", "Create decoys"]) == 0:
+                        continue
+                    candidate = {**config, "hosts": [*config["hosts"], *batch]}
                     config = validate(candidate)
                 elif choice == 2:
                     url = ui.field("Loki HTTP(S) URL reachable from this sensor",

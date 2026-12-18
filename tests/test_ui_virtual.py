@@ -10,11 +10,11 @@ except ImportError:
     # The tests exercise menu logic without creating a curses window on Windows.
     sys.modules["curses"] = ModuleType("curses")
     try:
-        from honeypot.tui import edit_network, virtual_interface
+        from honeypot.tui import edit_network, virtual_interface, host_batch
     finally:
         del sys.modules["curses"]
 else:
-    from honeypot.tui import edit_network, virtual_interface
+    from honeypot.tui import edit_network, virtual_interface, host_batch
 
 
 class VirtualInterfaceTests(unittest.TestCase):
@@ -39,6 +39,12 @@ class VirtualInterfaceTests(unittest.TestCase):
             {"ifname": "hp-demo", "flags": ["UP"], "link_type": "ether",
              "addr_info": []},
         ]
+
+    def test_batch(self):
+        host = {"ip": "192.0.2.5", "hostname": "web"}
+        self.assertEqual(host_batch(host, 2)[1], {"ip": "192.0.2.6", "hostname": "web-2"})
+        with self.assertRaises(ValueError):
+            host_batch(host, 65)
 
     def test_selects_active_interface_and_shows_details(self):
         ui = SimpleNamespace(language="en", menu=Mock(side_effect=[0, 4]))

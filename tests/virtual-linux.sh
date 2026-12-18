@@ -33,8 +33,8 @@ for host in config["hosts"]:
     assert result["status"] == "healthy"
 PY
     if ip netns exec hpv-c0000202 ping -c 1 -W 1 192.0.2.10; then exit 1; fi
-    grep '192.0.2.10' events
-    grep 'decoy_mac' events
+    grep -q '192.0.2.10' events
+    grep -q 'decoy_mac' events
     kill "$pid"
     wait "$pid"
     python3 -m honeypot network-down

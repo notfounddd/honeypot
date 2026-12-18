@@ -48,6 +48,8 @@ sudo honeypot tui
 
 Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clears a field. To switch language, select Language: English, then Русский (RU).
 
+Replace both sample addresses with reserved LAN addresses or remove the examples. For a batch, enter the first address and the number of consecutive addresses. Confirm the range. Each copy inherits the services and test credentials and gets a hostname suffix such as `-2` or `-3`. The sensor supports up to 64 decoys.
+
 1. Inspect interfaces with `ip -br -4 addr`. In **Network settings**, select IPVLAN L2 or MACVLAN and the interface connected to the intended LAN. The system detects network parameters. Confirm that the network permits additional IPs.
 2. In **Add honeypot**, set a free IP in that subnet, hostname, OS persona and services with ports, versions and test credentials. Each decoy needs a unique IP and hostname.
 3. Choose **Save and restart decoys**. After changing the Loki address or SSH tunnel, choose **Save and apply Loki delivery**. These actions apply separately. **Save and exit** writes the configuration, and **Exit** discards unsaved changes.
@@ -59,6 +61,11 @@ sudo honeypot doctor
 sudo honeypot --json doctor
 systemctl status honeypot
 sudo journalctl -u honeypot -u alloy -n 50 --no-pager
+```
+
+Run diagnostics on the sensor. For each virtual decoy, `doctor` checks namespace ownership, link type and address, nftables policies and TCP listeners. Test ping and HTTP from another LAN device. The Linux parent typically cannot reach its IPVLAN or MACVLAN children directly.
+
+```bash
 ping -c 3 DECOY_IP
 curl -fsSI --max-time 5 http://DECOY_IP:80/
 ```
@@ -78,6 +85,8 @@ In the main menu, **Loki URL** sets the direct destination. **SSH tunnel** sets 
 For the Routed Network mode, generate routes with `sudo honeypot dhcp-config > routes.conf`. On an existing dnsmasq server, `deploy/dhcp_apply.py` accepts the file and one client MAC. After lease renewal, a compatible client receives Option 121 routes. DHCP administrator access is required. The helper replaces its previous Honeypot setting and restarts dnsmasq.
 
 ## Implementation details
+
+Virtual decoy events include `decoy_mac`, `network_mode`, `ingress_interface`, `network_segment`.
 
 Each IPVLAN L2 or MACVLAN decoy runs in a separate Linux network namespace. The systemd service creates interfaces at startup and removes its owned resources at shutdown. Address assignment is preceded by an ARP check using `iputils-arping`. nftables permits inbound requests to configured services and their replies, restricting outbound connections. Ports are independent across decoys. The installer installs required packages, including iputils-arping.
 
