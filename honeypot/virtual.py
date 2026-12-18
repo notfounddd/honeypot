@@ -14,7 +14,10 @@ MODES = {"ipvlan", "macvlan"}
 
 
 def _run(*args, input=None, check=True):
-    return subprocess.run(args, input=input, text=True, capture_output=True, check=check)
+    result = subprocess.run(args, input=input, text=True, capture_output=True)
+    if check and result.returncode:
+        raise RuntimeError(f"{args}: {result.stderr.strip()}")
+    return result
 
 
 def _json(*args):
@@ -60,11 +63,11 @@ def verified_namespace(host):
 
 
 def inspect_link(interface):
-    links = _json("-4", "addr", "show", "dev", interface)
+    links = _json("addr", "show", "dev", interface)
     if len(links) != 1 or links[0].get("link_type") != "ether" or "UP" not in links[0]["flags"]:
         raise ValueError(f"{interface}: select an active Ethernet interface")
     addresses = [ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")
-                 for a in links[0].get("addr_info", []) if a.get("scope") == "global"]
+                 for a in links[0].get("addr_info", []) if a.get("family", "inet") == "inet" and a.get("scope") == "global"]
     if len(addresses) != 1:
         raise ValueError(f"{interface}: exactly one global IPv4 address is required")
     defaults = _json("-4", "route", "show", "default", "dev", interface)

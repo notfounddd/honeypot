@@ -148,13 +148,13 @@ def virtual_interface(ui, default):
     from .virtual import inspect_link
 
     links = json.loads(subprocess.run(
-        ["ip", "-j", "-4", "addr", "show"], check=True, capture_output=True, text=True,
+        ["ip", "-j", "addr", "show"], check=True, capture_output=True, text=True,
     ).stdout)
     names = [link["ifname"] for link in links
              if "UP" in link.get("flags", []) and "LOOPBACK" not in link.get("flags", [])
              and not link["ifname"].startswith(("hp-", "hpt", "honeypot-"))
              and link.get("link_type") == "ether"
-             and any(addr.get("scope") == "global" for addr in link.get("addr_info", []))]
+             and any(addr.get("family", "inet") == "inet" and addr.get("scope") == "global" for addr in link.get("addr_info", []))]
     if not names:
         raise ValueError("No active Ethernet interface with a global IPv4 address")
     names.sort(key=lambda name: (name != default, name))

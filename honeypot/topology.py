@@ -39,13 +39,13 @@ def ip(*args, capture=False, check=True):
 
 def validate_lan(config, *, releasing=()):
     parent = config["interface"]
-    interfaces = json.loads(ip("-j", "-d", "-4", "addr", "show", capture=True).stdout)
+    interfaces = json.loads(ip("-j", "-d", "addr", "show", capture=True).stdout)
     ingress = next((link for link in interfaces if link["ifname"] == parent), None)
     if ingress is None or ingress.get("link_type") != "ether" or "UP" not in ingress["flags"]:
         raise ValueError(f"{parent}: select an active Ethernet or Wi-Fi interface")
     prefixes = [
         ipaddress.IPv4Interface(f"{info['local']}/{info['prefixlen']}").network
-        for info in ingress.get("addr_info", []) if info["scope"] == "global"
+        for info in ingress.get("addr_info", []) if info.get("family") == "inet" and info["scope"] == "global"
     ]
     if not prefixes:
         raise ValueError(f"{parent}: an IPv4 address and subnet are required")
