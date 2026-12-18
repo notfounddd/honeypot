@@ -44,3 +44,26 @@ class RoutedTests(unittest.TestCase):
         self.config["hosts"][0]["ip"] = "10.77.32.2"
         with self.assertRaises(ValueError):
             self.export()
+
+    def test_existing_subnet_only_routes_reserved_hosts(self):
+        from honeypot.topology import route_guide
+        self.config["route_scope"] = "hosts"
+        self.routes.append(dict(dst="10.77.31.0/24", gateway="172.16.169.2"))
+        with patch("honeypot.topology.ip", side_effect=[
+                SimpleNamespace(stdout=json.dumps(data)) for data in (self.links, self.routes)]):
+            guide = route_guide(validate(self.config))
+        self.assertIn("/ip route add dst-address=10.77.31.2/32 gateway=172.16.169.131", guide)
+        self.assertIn("sudo ip route add 10.77.31.3/32 via 172.16.169.131", guide)
+        self.assertNotIn("10.77.31.0/29", guide)
+        self.assertIn("172.16.169.2", guide)
+
+    def test_dedicated_subnet_no_known_gateway(self):
+        from honeypot.topology import route_guide, _lan_rules
+        self.config.update(route_scope="subnet", language="ru")
+        with patch("honeypot.topology.ip", side_effect=[
+                SimpleNamespace(stdout=json.dumps(data)) for data in (self.links, [])]):
+            guide = route_guide(validate(self.config))
+        self.assertIn("dst-address=10.77.31.0/29 gateway=172.16.169.131", guide)
+        self.assertIn("определить нельзя", guide)
+        self.assertIn("transit ip daddr 10.77.31.0/29 drop", _lan_rules(self.config, "test"))
+        self.assertNotIn("/32", guide)

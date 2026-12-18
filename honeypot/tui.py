@@ -172,6 +172,47 @@ def virtual_interface(ui, default):
     return interface
 
 
+def choose_network(ui, config):
+    current = translate(ui.language, config["network_mode"])
+    choice = ui.menu("Choose a network for all decoys", [
+        "Local network of this Ubuntu host",
+        "Another existing subnet (one /32 per decoy)",
+        "New dedicated decoy network (whole subnet)",
+        f"{translate(ui.language, 'Keep current settings')} ({current})",
+        "Advanced network modes",
+    ])
+    if choice == 3:
+        return config
+    if choice == 4:
+        return edit_network(ui, config)
+    updated = dict(config)
+    updated.pop("route_scope", None)
+    if choice == 0:
+        kind = ui.menu("Local network of this Ubuntu host",
+                       ["IPVLAN L2: shared MAC address", "MACVLAN: individual MAC addresses"])
+        updated["network_mode"] = ("ipvlan", "macvlan")[kind]
+    else:
+        updated.update(network_mode="routed", route_scope="hosts" if choice == 1 else "subnet")
+    updated["interface"] = virtual_interface(ui, config.get("interface", ""))
+    if choice:
+        cidr = ui.field("Destination subnet (CIDR)", config.get("pool", ""))
+        pool_addresses(cidr)
+        updated["pool"] = cidr
+        ui.menu("Reserve unused IPs. The router is configured separately.", ["Continue"])
+    else:
+        ui.menu("Use reserved, unused IP addresses in the detected subnet", ["Continue"])
+    if config["hosts"] and any(updated.get(k) != config.get(k)
+                               for k in ("network_mode", "interface", "pool", "route_scope")):
+        action = ui.menu("One network per sensor. Apply to all decoys?",
+                         ["Back", "Keep hosts and edit addresses", "Start with an empty list"])
+        if action == 0:
+            return config
+        if action == 2:
+            updated["hosts"] = []
+    updated["resolve_hostname"] = ui.menu("Resolve source hostname using system DNS?", ["Yes", "No"]) == 0
+    return updated
+
+
 def edit_network(ui, config):
     modes = ["ipvlan", "macvlan", "lan", "isolated", "existing", "managed", "routed"]
     mode = modes[ui.menu("Network mode", [
@@ -184,6 +225,7 @@ def edit_network(ui, config):
         "Routed network with DHCP route advertisement",
     ])]
     updated = {**config, "network_mode": mode}
+    updated.pop("route_scope", None)
     if mode in ("ipvlan", "macvlan"):
         updated["interface"] = virtual_interface(ui, config.get("interface", ""))
         ui.menu("Use reserved, unused IP addresses in the detected subnet", ["Continue"])
@@ -278,6 +320,7 @@ def edit(path):
         nonlocal config
         ui = Screen(window, config.get("language", DEFAULT_LANGUAGE))
         message = ""
+        first = True
         while True:
             tunnel = config.get("ssh_tunnel", {})
             effective_loki = (
@@ -294,9 +337,13 @@ def edit(path):
                            for host in config["hosts"])
             try:
                 title = f"Honeypot  |  {translate(ui.language, config['network_mode'])}  |  {message}"
+                if first:
+                    first = False
+                    config = choose_network(ui, config)
+                    continue
                 choice = ui.menu(title, options, main=True)
                 if choice == 0:
-                    config = edit_network(ui, config)
+                    config = choose_network(ui, config)
                 elif choice == 1:
                     host = host_form(ui, config)
                     count = 1
@@ -332,6 +379,10 @@ def edit(path):
                             check=False,
                         ).returncode == 0
                         validate_lan(config, releasing=managed_addresses if active else ())
+                    if config["network_mode"] == "routed":
+                        from .topology import route_guide
+                        validate(config)
+                        route_guide(config, replacing_isolated=True)
                     save(path, config)
                     return choice
                 elif choice == 8:
@@ -342,7 +393,9 @@ def edit(path):
                     if action == 0:
                         hosts = config["hosts"].copy()
                         hosts[index] = host_form(ui, config, hosts[index])
-                        config = validate({**config, "hosts": hosts})
+                        # Allow a pool change to be edited one host at a time.
+                        validate({**config, "hosts": [hosts[index]]})
+                        config = {**config, "hosts": hosts}
                     elif action == 1:
                         del config["hosts"][index]
                 message = ""
@@ -358,3 +411,6 @@ def edit(path):
     elif choice == 7:
         from .collector import apply_delivery
         apply_delivery(config)
+    if choice in (5, 6, 7) and config["network_mode"] == "routed":
+        from .topology import route_guide
+        print(route_guide(config, replacing_isolated=True))

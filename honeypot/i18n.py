@@ -3,6 +3,17 @@
 DEFAULT_LANGUAGE = "en"
 
 _RU = {
+    "Choose a network for all decoys": "Выберите сеть для всех ловушек",
+    "Local network of this Ubuntu host": "Локальная сеть этой Ubuntu",
+    "Another existing subnet (one /32 per decoy)": "Другая существующая подсеть (по /32 на ловушку)",
+    "New dedicated decoy network (whole subnet)": "Новая выделенная сеть ловушек (вся подсеть)",
+    "Keep current settings": "Оставить текущие настройки",
+    "Advanced network modes": "Дополнительные сетевые режимы",
+    "Destination subnet (CIDR)": "Подсеть назначения в формате CIDR",
+    "Reserve unused IPs. The router is configured separately.": "Выделите свободные IP. Маршрутизатор настраивается отдельно.",
+    "One network per sensor. Apply to all decoys?": "Одна сеть на датчик. Применить ко всем ловушкам?",
+    "Keep hosts and edit addresses": "Сохранить список и изменить адреса вручную",
+    "Start with an empty list": "Очистить список в редакторе и создать новые ловушки",
     "Number of consecutive reserved IPs including the first": "Число выделенных адресов подряд, включая первый",
     "Create decoys": "Создать ловушки",
     "Network settings": "Настройки сети",

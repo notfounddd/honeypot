@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
     parser.add_argument("--json", action="store_true", help="Return machine-readable output for doctor")
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
-    parser.add_argument("command", choices=["dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
+    parser.add_argument("command", choices=["routes", "dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
                                            "tunnel-run", "setup-local", "setup-remote", "doctor",
                                            "run", "network-up", "network-down", "_run-in-namespace"])
     parser.add_argument("--decoy-ip", help=argparse.SUPPRESS)
@@ -56,7 +56,10 @@ def main():
             if args.command == "_run-in-namespace":
                 from .workers import worker_config
                 config = worker_config(config, args.decoy_ip)
-        if args.command == "dhcp-config":
+        if args.command == "routes":
+            from .topology import route_guide
+            print(route_guide(config))
+        elif args.command == "dhcp-config":
             from .topology import dhcp_config
             print(dhcp_config(config))
         elif args.command == "check":

@@ -6,7 +6,9 @@ English | [Русский](README.md)
 
 Honeypot creates network decoys on Linux. In the TUI, configure IPs, names, Linux or Windows personas, SSH, FTP, HTTP, Telnet, SMTP and Redis services, ports and displayed versions. SSH, FTP and Telnet require test credentials. HTTP and Redis credentials are optional. SMTP runs without AUTH and accepts no mail. Alloy sends events from journald to Loki, and Grafana displays the Honeypot dashboard.
 
-IPVLAN L2 and MACVLAN place decoys on an existing LAN segment. Use free IPs in the selected interface's subnet and ensure network policies allow additional addresses. Clients on the same subnet need no DHCP or router changes. Other subnets require an existing route. ARP checks reduce the risk of conflicts and cannot guarantee an address is free. Use addresses outside the DHCP pool or reserve them.
+The `main` branch lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks support IPVLAN L2 and MACVLAN. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
+
+The new network selection is available in the `main` source branch. The installation instructions below link to stable release v0.8.0. To use the new wizard, install the sensor from the `main` source directory with the same installation command.
 
 ## Installation on one machine
 
@@ -48,10 +50,20 @@ sudo honeypot tui
 
 Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clears a field. To switch language, select Language: English, then Русский (RU).
 
+On the `main` branch, start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
+
+1. **Local network** — select the Ubuntu interface and free addresses in its subnet. IPVLAN L2 or MACVLAN is used. Clients in that segment need no additional route.
+2. **Another existing subnet** — enter decoy addresses in the intended subnet. Individual addresses use `/32` routes. Confirm the addresses are reserved for decoys and unused.
+3. **New dedicated network** — enter the network CIDR and decoy addresses. Access from other segments requires a route to the dedicated network through Ubuntu.
+
+You can keep the current selection or open advanced network settings. After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Ubuntu. It prints MikroTik and Linux examples using a candidate Ubuntu address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to Ubuntu. The system does not change the router configuration.
+
+If a client considers the decoy address on-link under its subnet mask, it uses ARP and does not send the packet to its router. A route on the router alone cannot provide access from that segment. Choose a separate subnet or coordinate decoy placement in that segment with the network administrator.
+
 Replace both sample addresses with reserved LAN addresses or remove the examples. For a batch, enter the first address and the number of consecutive addresses. Confirm the range. Each copy inherits the services and test credentials and gets a hostname suffix such as `-2` or `-3`. The sensor supports up to 64 decoys.
 
-1. Inspect interfaces with `ip -br -4 addr`. In **Network settings**, select IPVLAN L2 or MACVLAN and the interface connected to the intended LAN. The system detects network parameters. Confirm that the network permits additional IPs.
-2. In **Add honeypot**, set a free IP in that subnet, hostname, OS persona and services with ports, versions and test credentials. Each decoy needs a unique IP and hostname.
+1. Inspect interfaces with `ip -br -4 addr`. In **Network settings**, select the scenario and interface connected to the intended LAN. Confirm that the network permits additional IPs.
+2. In **Add honeypot**, set an IP in the selected network, hostname, OS persona and services with ports, versions and test credentials. Each decoy needs a unique IP and hostname.
 3. Choose **Save and restart decoys**. After changing the Loki address or SSH tunnel, choose **Save and apply Loki delivery**. These actions apply separately. **Save and exit** writes the configuration, and **Exit** discards unsaved changes.
 
 IPVLAN L2 uses the parent interface's MAC. MACVLAN uses separate MACs, requiring the switch and hypervisor to permit multiple MACs on the port. System SSH may occupy port 22 on the sensor's address. Test from another LAN machine using your decoy's IP and port.

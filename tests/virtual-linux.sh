@@ -41,3 +41,29 @@ PY
     test ! -e /run/netns/hpv-c0000202
     test ! -e /run/netns/hpv-c0000203
 done
+
+# The existing client namespace acts as the upstream router for a second LAN.
+ip netns add workstation
+ip -n client link add inside type veth peer name eth0 netns workstation
+ip -n client addr add 198.51.100.1/24 dev inside
+ip -n client link set inside up
+ip -n workstation addr add 198.51.100.10/24 dev eth0
+ip -n workstation link set eth0 up
+ip -n workstation route add default via 198.51.100.1
+ip netns exec client sysctl -qw net.ipv4.ip_forward=1
+ip route add default via 192.0.2.10
+for scope in hosts subnet; do
+    cat > test.json <<EOF
+{"network_mode":"routed","route_scope":"$scope","interface":"lab0","pool":"192.168.50.0/24",
+ "hosts":[{"ip":"192.168.50.50","hostname":"demo","os":"linux","services":[{"protocol":"http","port":80,"version":"test"}]}]}
+EOF
+    python3 -m honeypot --config test.json network-up
+    python3 -m honeypot --config test.json routes > guide
+    dest=192.168.50.50/32
+    if [ "$scope" = subnet ]; then dest=192.168.50.0/24; fi
+    grep -F "sudo ip route add $dest via 192.0.2.1" guide
+    ip -n client route add "$dest" via 192.0.2.1
+    ip netns exec workstation ping -c 1 -W 3 192.168.50.50
+    ip -n client route del "$dest" via 192.0.2.1
+    python3 -m honeypot network-down
+done

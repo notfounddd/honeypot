@@ -114,6 +114,9 @@ def _lan_rules(config, table):
         f"add rule ip {table} ingress ip daddr . tcp dport @services "
         "tcp flags & (syn | ack) != syn ct state established accept\n"
         f"add rule ip {table} ingress ip daddr @decoys drop\n"
+        + (f"add chain ip {table} transit {{ type filter hook forward priority -10; policy accept; }}\n"
+           f"add rule ip {table} transit ip daddr {ipaddress.IPv4Network(config['pool'])} drop\n"
+           if config.get("network_mode") == "routed" and config.get("route_scope") == "subnet" else "")
     )
 
 
@@ -221,14 +224,18 @@ def enter_namespace(argv):
     os.execvp("ip", ["ip", "netns", "exec", NAMESPACE, *argv])
 
 
-def routed_link(config):
+def routed_link(config, *, replacing_isolated=False):
     if config["network_mode"] != "routed":
         raise ValueError("Select Routed Network first")
     dev = config["interface"]
     pool, _, _ = pool_addresses(config["pool"])
     links = json.loads(ip("-j", "-4", "addr", "show", capture=True).stdout)
     addresses = []
+    releasing = (replacing_isolated and MARKER.exists() and NETNS.exists()
+                 and MARKER.read_text().strip() == str(NETNS.stat().st_ino))
     for link in links:
+        if releasing and link["ifname"] == HOST_LINK:
+            continue
         for info in link.get("addr_info", []):
             address = ipaddress.IPv4Interface(f"{info['local']}/{info['prefixlen']}")
             if link["ifname"] == dev and "UP" in link["flags"] and info["scope"] == "global":
@@ -244,7 +251,13 @@ def routed_link(config):
         raise ValueError(f"{dev}: select an active interface with one global IPv4 address")
     routes = json.loads(ip("-j", "-4", "route", "show", "table", "main", capture=True).stdout)
     for route in routes:
+        if releasing and route.get("dev") == HOST_LINK:
+            continue
         dst = route.get("dst", "default")
+        if config.get("route_scope") == "hosts" and route.get("gateway") and "/" in dst:
+            # An existing remote subnet may already be reachable through a router.
+            if ipaddress.IPv4Network(dst).prefixlen < 32:
+                continue
         if dst != "default" and ipaddress.IPv4Network(dst).overlaps(pool):
             raise ValueError(f"{pool} overlaps route {dst}")
     return addresses[0], routes
@@ -264,3 +277,41 @@ def dhcp_config(config):
         raise ValueError("Option 121 supports up to 27 host routes in one 255-byte option")
     entries = ",".join(f"{host['ip']}/32,{sensor.ip}" for host in config["hosts"])
     return f"dhcp-option=option:classless-static-route,{entries},0.0.0.0/0,{gateway}"
+
+
+def route_guide(config, *, replacing_isolated=False):
+    """Render operator instructions only. Never change a router from the sensor."""
+    ru = config.get("language") == "ru"
+    if config["network_mode"] != "routed":
+        raise ValueError("Выберите маршрутизируемую сеть" if ru else "Select a routed network")
+    sensor, routes = routed_link(config, replacing_isolated=replacing_isolated)
+    gateways = {ipaddress.IPv4Address(r["gateway"]) for r in routes
+                if r.get("dst", "default") == "default" and r.get("gateway")
+                and r.get("dev") == config["interface"]}
+    target = next(iter(gateways)) if len(gateways) == 1 else None
+    lines = [
+        "На маршрутизаторе по пути от клиентов, напрямую подключённом к сети датчика"
+        if ru else "On the router on the client path directly attached to the sensor network",
+        f"{sensor.network}  →  Ubuntu {sensor.ip} ({config['interface']})",
+    ]
+    if target and target in sensor.network and target != sensor.ip:
+        lines.append((f"Возможный маршрутизатор {target} — шлюз Ubuntu. Проверьте путь от клиентов."
+                      if ru else f"Candidate router {target} is Ubuntu's gateway. Verify the client path."))
+    else:
+        lines.append("Адрес маршрутизатора однозначно определить нельзя." if ru
+                     else "Cannot determine a unique router address.")
+    if config.get("route_scope", "hosts") == "subnet":
+        destinations = [str(ipaddress.IPv4Network(config["pool"]))]
+        lines.append("Только для целиком выделенной ловушкам сети." if ru
+                     else "Use only for a subnet dedicated entirely to decoys.")
+    else:
+        destinations = [f"{h['ip']}/32" for h in config["hosts"]]
+        lines.append("Клиенты в самой целевой подсети обращаются напрямую, обходя шлюз." if ru
+                     else "Clients on the destination subnet bypass the gateway.")
+    lines.append("После запуска ловушек выберите один вариант. Команды не выполнялись." if ru
+                 else "After starting the decoys choose one platform. Commands were not executed.")
+    lines.append("\nMikroTik RouterOS")
+    lines.extend(f"/ip route add dst-address={dest} gateway={sensor.ip}" for dest in destinations)
+    lines.append("\nLinux (до перезагрузки)" if ru else "\nLinux (until reboot)")
+    lines.extend(f"sudo ip route add {dest} via {sensor.ip}" for dest in destinations)
+    return "\n".join(lines)

@@ -99,6 +99,8 @@ def validate(config):
         raise ValueError("network_mode must be ipvlan, macvlan, lan, routed, isolated, existing or managed")
     if not isinstance(config.get("resolve_hostname", True), bool):
         raise ValueError("resolve_hostname must be true or false")
+    if mode == "routed" and config.get("route_scope", "hosts") not in ("hosts", "subnet"):
+        raise ValueError("Invalid route scope")
     if mode in ("isolated", "routed"):
         pool, gateway, _ = pool_addresses(config["pool"])
     if mode != "isolated" and not IFACE.fullmatch(config.get("interface", "")):
