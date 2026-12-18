@@ -53,7 +53,9 @@ def main():
             if not args.service_user:
                 return 0
             # Keep systemd active without opening sockets or retaining network capabilities.
-            os.execlp("setpriv", "setpriv", "--reuid", args.service_user, "--regid", args.service_user,
+            import pwd
+            account = pwd.getpwnam(args.service_user)
+            os.execlp("setpriv", "setpriv", "--reuid", str(account.pw_uid), "--regid", str(account.pw_gid),
                       "--clear-groups", "--no-new-privs", "--bounding-set=-all", "sleep", "infinity")
         if config["network_mode"] in ("ipvlan", "macvlan"):
             if args.command == "run":
