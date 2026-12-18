@@ -6,6 +6,61 @@ English | [Русский](README.md)
 
 Honeypot runs multiple network decoys on one Linux host. The terminal UI lets you set an IP, hostname, Linux or Windows persona, SSH, FTP, HTTP, Telnet, SMTP or Redis services, ports, displayed versions and test credentials. HTTP and Redis support anonymous access or a test credential pair. SSH, FTP and Telnet require a login and password. The SMTP decoy runs without authentication. Switch the interface language between **English** and **Русский**.
 
+## Launching the TUI and using its menus
+
+After installation, run this on the sensor machine
+
+```bash
+sudo honeypot tui
+```
+
+Use the up and down arrow keys to move, Enter to select, and Esc to return from a submenu. In a field, Enter accepts the current value and Ctrl-U clears it. Passwords are masked with asterisks. The default language on a fresh install is English. To switch, select **Language: English**, then **Русский (RU)**.
+
+### Main menu
+
+| Item | What it does |
+| --- | --- |
+| **Network settings** | Selects the network mode and interface or subnet. It also controls source hostname lookup through system DNS. |
+| **Add honeypot** | Prompts for an IPv4 address, hostname and Linux or Windows persona. Add one or more services with ports, displayed versions and test credentials where applicable. |
+| **Loki URL** | Sets the HTTP(S) address of Loki reachable from the sensor. When the SSH tunnel is enabled, the main menu shows the local end of the tunnel. Disable the tunnel for direct delivery. |
+| **SSH tunnel** | Enables or disables the tunnel and sets the SSH server, user, SSH port, local port, and Loki host and port as seen by the SSH server. A dedicated key and a verified server host key are required. |
+| **Language** | Switches between English and Russian. The language is stored with the configuration. |
+| **Save and exit** | Writes the configuration and closes the TUI. Running decoys and Alloy are not restarted. |
+| **Save and restart decoys** | Writes the configuration and restarts `honeypot.service` to apply network and service changes. |
+| **Save and apply Loki delivery** | Writes the configuration, applies the Loki address to Alloy, and starts or stops the SSH tunnel as configured. Decoys are not restarted. |
+| **Exit** | Closes the TUI without saving the current changes. |
+| **Honeypot list** | Below the main actions, each decoy is shown with its IP, hostname, OS persona and service count. Select one to edit or remove it. |
+
+### Network and service settings
+
+**Network settings** offers four modes.
+
+- **LAN** creates a virtual interface for each decoy. Choose an active LAN interface and free addresses in its subnet. Clients on that LAN need no manual routes.
+- **Isolated network namespace** creates a separate Linux network from a private IPv4 CIDR subnet such as `10.77.31.0/29`. Clients outside the sensor may need routing.
+- **Addresses configured on an existing Linux interface** uses addresses already assigned to the selected interface.
+- **Add reserved IPv4 aliases to a Linux interface** adds decoy addresses to the selected interface. Enter the prefix length.
+
+Inside a decoy, select **Add service** and choose SSH, FTP, HTTP, Telnet, SMTP or Redis. Set the TCP port and displayed version. SSH, FTP and Telnet require credentials, HTTP and Redis can be anonymous, and SMTP runs without authentication. Select an existing service to edit or remove it. Choose **Finish host** to return to the main menu. Decoy IPs and hostnames must be unique, and ports cannot repeat within a decoy.
+
+After editing decoys, choose **Save and restart decoys**. If you also changed Loki delivery, reopen the TUI and select **Save and apply Loki delivery**. Run `sudo honeypot doctor` to check the system.
+
+In network settings, answer **Yes** to enable source hostname lookup through system DNS. Existing decoy and service menus offer **Edit**, **Remove** and **Back**. Editing a service lets you change its port, version and credentials. To change its protocol, remove it and add a new service.
+
+### Configuring the SSH tunnel in the TUI
+
+In **SSH tunnel**, select **On** or **Off**. When enabling it, set the fields in the submenu.
+
+| Field | Example and purpose |
+| --- | --- |
+| **SSH server** | IP address or DNS name of the monitoring machine. |
+| **SSH user** | An existing account on the monitoring machine. |
+| **SSH server port** | Usually `22`. |
+| **Local Loki tunnel port** | Usually `13100` on the sensor. |
+| **Loki host from SSH server** | Usually `127.0.0.1`. |
+| **Loki port on SSH server** | Usually `3100`. |
+
+Select **Save changes** to return to the main menu, then **Save and apply Loki delivery**. See [Manual tunnel setup](#manual-tunnel-setup) for key preparation. The two-machine installer creates a key and prints the commands to authorize it.
+
 ### SMTP and Redis
 
 SMTP defaults to port 25. The decoy sends a greeting and responds to session commands including EHLO, HELO, MAIL, NOOP, RSET and QUIT. It rejects RCPT and DATA, accepts no mail, does not relay messages and does not offer AUTH.
