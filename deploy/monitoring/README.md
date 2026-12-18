@@ -4,11 +4,11 @@
 
 ## Краткое описание
 
-Комплект v0.9.0 устанавливает Grafana, Loki и OpenSSH Server на Ubuntu. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
+Комплект v0.10.0 устанавливает Grafana, Loki и OpenSSH Server на Ubuntu. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
 
 ## Установка на одну машину
 
-Распакуй Source code v0.9.0 и из каталога проекта запусти
+Распакуй Source code v0.10.0 и из каталога проекта запусти
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -19,7 +19,7 @@ sudo sh deploy/setup.sh --local
 На Ubuntu B распакуй архив мониторинга и установи службы
 
 ```bash
-tar -xzf honeypot-monitoring-v0.9.0.tar.gz
+tar -xzf honeypot-monitoring-v0.10.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -30,7 +30,7 @@ sudo sh install.sh
 
 ## Запуск
 
-На A запусти `sudo honeypot tui` и выбери сеть. Для маршрутизируемых ловушек повторно выведи команды через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/v0.9.0/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
+На A запусти `sudo honeypot tui` и выбери сеть. В локальной сети по умолчанию используется IPVLAN L2. MACVLAN доступен через **Дополнительные настройки**. Для маршрутизируемых ловушек повторно выведи команды через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/v0.10.0/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
@@ -46,11 +46,11 @@ Alloy отправляет события датчика в Loki напряму�
 
 ## Brief description
 
-The v0.9.0 kit installs Grafana, Loki and OpenSSH Server on Ubuntu. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
+The v0.10.0 kit installs Grafana, Loki and OpenSSH Server on Ubuntu. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
 
 ## Installation on one machine
 
-Extract Source code v0.9.0 and run from the project directory
+Extract Source code v0.10.0 and run from the project directory
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -61,7 +61,7 @@ sudo sh deploy/setup.sh --local
 On Ubuntu B, extract the monitoring archive and install the services
 
 ```bash
-tar -xzf honeypot-monitoring-v0.9.0.tar.gz
+tar -xzf honeypot-monitoring-v0.10.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -72,7 +72,7 @@ For an existing Grafana and Loki installation, run `sudo sh install.sh --provisi
 
 ## Launch
 
-On A, run `sudo honeypot tui` and select a network. For routed decoys, use `sudo honeypot routes` to print the commands again. See the [main guide](https://github.com/notfounddd/honeypot/blob/v0.9.0/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
+On A, run `sudo honeypot tui` and select a network. Local networks default to IPVLAN L2. Select MACVLAN under **Advanced settings** if needed. For routed decoys, use `sudo honeypot routes` to print the commands again. See the [main guide](https://github.com/notfounddd/honeypot/blob/v0.10.0/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP

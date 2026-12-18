@@ -6,11 +6,11 @@ English | [Русский](README.md)
 
 Honeypot creates network decoys on Linux. In the TUI, configure IPs, names, Linux or Windows personas, SSH, FTP, HTTP, Telnet, SMTP and Redis services, ports and displayed versions. SSH, FTP and Telnet require test credentials. HTTP and Redis credentials are optional. SMTP runs without AUTH and accepts no mail. Alloy sends events from journald to Loki, and Grafana displays the Honeypot dashboard.
 
-The network wizard lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks support IPVLAN L2 and MACVLAN. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
+The network wizard lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks default to IPVLAN L2. MACVLAN is available in advanced settings. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
 
 ## Installation on one machine
 
-On Ubuntu with systemd and APT access, download Source code from the [v0.9.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.9.0), extract it and open the directory containing `deploy/setup.sh`.
+On Ubuntu with systemd and APT access, download Source code from the [v0.10.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.10.0), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -22,17 +22,17 @@ The installer sets up Honeypot, Alloy, Grafana and Loki, configures local delive
 
 Ubuntu A runs decoys and Alloy. Ubuntu B runs Grafana and Loki. A needs SSH access to B.
 
-On B, download `honeypot-monitoring-v0.9.0.tar.gz` from the [v0.9.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.9.0) and run
+On B, download `honeypot-monitoring-v0.10.0.tar.gz` from the [v0.10.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.10.0) and run
 
 ```bash
-tar -xzf honeypot-monitoring-v0.9.0.tar.gz
+tar -xzf honeypot-monitoring-v0.10.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
 The kit installs Grafana, Loki and OpenSSH Server. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. If the stack already runs, use `sudo sh install.sh --provision-only` from the kit directory to add the dashboard. For a different Loki data source UID, pass it after `--provision-only`.
 
-On A, extract Source code v0.9.0 and run
+On A, extract Source code v0.10.0 and run
 
 ```bash
 sudo sh deploy/setup.sh --remote
@@ -50,11 +50,15 @@ Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clear
 
 Start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
 
-1. **Local network** — select the Ubuntu interface and free addresses in its subnet. IPVLAN L2 or MACVLAN is used. Clients in that segment need no additional route.
+1. **Local network** — select the Ubuntu interface and free addresses in its subnet. The wizard goes straight to interface selection and uses IPVLAN L2 with a shared MAC address. Clients in that segment need no additional route.
 2. **Another existing subnet** — enter decoy addresses in the intended subnet. Individual addresses use `/32` routes. Confirm the addresses are reserved for decoys and unused.
 3. **New dedicated network** — enter the network CIDR and decoy addresses. Access from other segments requires a route to the dedicated network through Ubuntu.
 
-You can keep the current selection or open advanced network settings. After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Ubuntu. It prints MikroTik and Linux examples using a candidate Ubuntu address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to Ubuntu. The system does not change the router configuration.
+For a separate MAC per decoy, choose **Advanced settings → MACVLAN: individual MAC addresses**. Check that the switch and hypervisor allow multiple MAC addresses on one port. To retain an existing MACVLAN setup after upgrading, choose **Keep current settings**.
+
+A fresh installation starts the example in an isolated network. To use the LAN, select **Local network of this Ubuntu host** and assign reserved addresses.
+
+After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Ubuntu. It prints MikroTik and Linux examples using a candidate Ubuntu address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to Ubuntu. The system does not change the router configuration.
 
 ### Choosing a route
 

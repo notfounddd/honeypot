@@ -179,7 +179,7 @@ def choose_network(ui, config):
         "Another existing subnet (one /32 per decoy)",
         "New dedicated decoy network (whole subnet)",
         f"{translate(ui.language, 'Keep current settings')} ({current})",
-        "Advanced network modes",
+        "Advanced settings",
     ])
     if choice == 3:
         return config
@@ -188,9 +188,7 @@ def choose_network(ui, config):
     updated = dict(config)
     updated.pop("route_scope", None)
     if choice == 0:
-        kind = ui.menu("Local network of this Ubuntu host",
-                       ["IPVLAN L2: shared MAC address", "MACVLAN: individual MAC addresses"])
-        updated["network_mode"] = ("ipvlan", "macvlan")[kind]
+        updated["network_mode"] = "ipvlan"
     else:
         updated.update(network_mode="routed", route_scope="hosts" if choice == 1 else "subnet")
     updated["interface"] = virtual_interface(ui, config.get("interface", ""))

@@ -10,11 +10,11 @@ except ImportError:
     # The tests exercise menu logic without creating a curses window on Windows.
     sys.modules["curses"] = ModuleType("curses")
     try:
-        from honeypot.tui import edit_network, virtual_interface, host_batch
+        from honeypot.tui import choose_network, edit_network, virtual_interface, host_batch
     finally:
         del sys.modules["curses"]
 else:
-    from honeypot.tui import edit_network, virtual_interface, host_batch
+    from honeypot.tui import choose_network, edit_network, virtual_interface, host_batch
 
 
 class VirtualInterfaceTests(unittest.TestCase):
@@ -39,6 +39,21 @@ class VirtualInterfaceTests(unittest.TestCase):
             {"ifname": "hp-demo", "flags": ["UP"], "link_type": "ether",
              "addr_info": []},
         ]
+
+    def test_local_network_uses_ipvlan_without_mode_prompt(self):
+        ui = SimpleNamespace(language="ru", menu=Mock(side_effect=[0, 0, 0]))
+        with patch("honeypot.tui.virtual_interface", return_value="eth0"):
+            result = choose_network(ui, {"network_mode": "isolated", "hosts": []})
+        self.assertEqual(result["network_mode"], "ipvlan")
+        self.assertEqual(result["interface"], "eth0")
+        self.assertNotIn("MACVLAN", str(ui.menu.call_args_list))
+
+    def test_advanced_macvlan_and_keep_settings(self):
+        ui = SimpleNamespace(language="en", menu=Mock(side_effect=[4, 1, 0, 0, 3]))
+        with patch("honeypot.tui.virtual_interface", return_value="eth0"):
+            config = choose_network(ui, {"network_mode": "isolated", "hosts": []})
+        self.assertEqual(config["network_mode"], "macvlan")
+        self.assertIs(choose_network(ui, config), config)
 
     def test_batch(self):
         host = {"ip": "192.0.2.5", "hostname": "web"}

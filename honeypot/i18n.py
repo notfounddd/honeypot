@@ -8,7 +8,7 @@ _RU = {
     "Another existing subnet (one /32 per decoy)": "Другая существующая подсеть (по /32 на ловушку)",
     "New dedicated decoy network (whole subnet)": "Новая выделенная сеть ловушек (вся подсеть)",
     "Keep current settings": "Оставить текущие настройки",
-    "Advanced network modes": "Дополнительные сетевые режимы",
+    "Advanced settings": "Дополнительные настройки",
     "Destination subnet (CIDR)": "Подсеть назначения в формате CIDR",
     "Reserve unused IPs. The router is configured separately.": "Выделите свободные IP. Маршрутизатор настраивается отдельно.",
     "One network per sensor. Apply to all decoys?": "Одна сеть на датчик. Применить ко всем ловушкам?",
