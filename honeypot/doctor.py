@@ -118,6 +118,32 @@ def _local_grafana(config, settings):
     return _check("grafana", "healthy", "Local Grafana health endpoint is healthy", required=False)
 
 
+def virtual_check(host, mode):
+    from . import virtual
+    name = virtual.namespace(host)
+    try:
+        ns = virtual.verified_namespace(host)
+        def query(*args):
+            return subprocess.run(args, check=True, capture_output=True, text=True, timeout=5).stdout
+        link = json.loads(query("ip", "-n", ns, "-j", "-d", "addr", "show", "dev", virtual.DEVICE))[0]
+        if (link["linkinfo"]["info_kind"] != mode or "UP" not in link["flags"]
+                or host["ip"] not in {a["local"] for a in link["addr_info"]}):
+            return _check(name, "unhealthy", "Virtual interface or IPv4 address mismatch")
+        rules = json.loads(query("ip", "netns", "exec", ns, "nft", "-j", "list",
+                                 "table", "inet", "honeypot"))["nftables"]
+        drops = {r["chain"].get("hook") for r in rules if r.get("chain", {}).get("policy") == "drop"}
+        if not {"input", "output", "forward"} <= drops:
+            return _check(name, "unhealthy", "Missing default-drop policy")
+        sockets = query("ip", "netns", "exec", ns, "ss", "-H", "-4", "-lnt")
+        bound = {line.split()[3] for line in sockets.splitlines()}
+        missing = [s["port"] for s in host["services"] if f"{host['ip']}:{s['port']}" not in bound]
+        if missing:
+            return _check(name, "unhealthy", f"Missing TCP listeners: {missing}")
+    except (OSError, RuntimeError, subprocess.SubprocessError, KeyError, ValueError, IndexError, TypeError):
+        return _check(name, "unhealthy", "Cannot verify namespace, interface, firewall or listeners")
+    return _check(name, "healthy", f"{host['hostname']} {host['ip']} {mode} interfaces, policies and ports OK")
+
+
 def inspect(path: Path):
     checks = []
     try:
@@ -131,6 +157,8 @@ def inspect(path: Path):
     checks.append(_check("config", "healthy", "Sensor configuration is valid"))
     settings = validate_tunnel(config.get("ssh_tunnel", {}))
     checks.append(_service("honeypot"))
+    if config.get("network_mode") in ("ipvlan", "macvlan"):
+        checks.extend(virtual_check(host, config["network_mode"]) for host in config["hosts"])
     checks.append(_service("alloy"))
     if settings:
         checks.append(_service("honeypot-tunnel"))

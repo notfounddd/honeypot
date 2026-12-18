@@ -2,118 +2,84 @@
 
 [English](#honeypot-monitoring-kit) | Русский
 
-## Описание
+## Краткое описание
 
-Комплект устанавливает на Ubuntu Grafana, Loki и OpenSSH Server, добавляет дашборд **Honeypot** и правило **Honeypot inbound activity**. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Loki хранит журналы в `/var/lib/loki` семь дней.
+Комплект v0.8.0 устанавливает Grafana, Loki и OpenSSH Server на Ubuntu. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
 
-На дашборде график событий находится слева вверху, общее число — справа. Ниже показан список ловушек, включая те, к которым ещё не обращались, а внизу — журнал событий. После остановки датчика его ловушки исчезают из списка примерно через две минуты. Для внешних уведомлений настрой точку контакта и политику в **Grafana Alerting**.
+## Установка на одну машину
 
-Датчик v0.7.0 поддерживает SMTP и Redis. SMTP отклоняет RCPT и DATA и не пересылает почту. Redis поддерживает RESP2/RESP3, PING и синтетический INFO, а при заданных тестовых учётных данных требует AUTH. Пароли и содержимое запросов не записываются. Подробности и примеры запросов есть в основной инструкции.
-
-## Одна машина Linux / Ubuntu
-
-На Ubuntu распакуй исходный код v0.7.0 и из его каталога выполни
+Распакуй Source code v0.8.0 и из каталога проекта запусти
 
 ```bash
 sudo sh deploy/setup.sh --local
-sudo honeypot tui
 ```
 
-Мастер установит весь стек и настроит прямую отправку в Loki. В TUI выбери **LAN: отдельный виртуальный интерфейс для каждой ловушки**, интерфейс LAN и свободные адреса вне диапазона DHCP. Замени IP примеров на адреса из подсети интерфейса или удали примеры. Выбери **Сохранить и перезапустить ловушки**. Для обновления повтори команду мастера из нового архива. Подробности и проверка сети описаны в [основной инструкции](https://github.com/notfounddd/honeypot/blob/v0.7.0/README.md).
+## Установка на разные машины
 
-## Две машины Linux / Ubuntu
-
-На Ubuntu B распакуй архив мониторинга и установи службы:
+На Ubuntu B распакуй архив мониторинга и установи службы
 
 ```bash
-tar -xzf honeypot-monitoring-v0.7.0.tar.gz
+tar -xzf honeypot-monitoring-v0.8.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
-На Ubuntu A из исходного кода запусти `sudo sh deploy/setup.sh --remote`. Введи адрес B, существующего SSH-пользователя и порт. На доверенной консоли B под этим пользователем выполни полную команду `python3 ./authorize-sensor.py --host HOST --port PORT --user USER 'ssh-ed25519 …'`, которую напечатал мастер, из каталога `honeypot-monitoring`. Вставь выведенную помощником строку `known_hosts` в мастер на A без изменений. Мастер проверит ключ сервера, запустит туннель и дождётся `/ready` от Loki. Передавать приватные ключи или пароли не нужно.
+На Ubuntu A распакуй исходный код и выполни `sudo sh deploy/setup.sh --remote`. Введи адрес B, существующего SSH-пользователя и порт. На доверенной консоли B под этим пользователем из каталога `honeypot-monitoring` выполни точную команду `python3 ./authorize-sensor.py ...`, напечатанную мастером. Вставь выведенную строку `known_hosts` в мастер на A. Systemd поддерживает туннель после перезагрузки и обрыва связи.
 
-Если Grafana и Loki уже работают на B, можно пропустить установку пакетов. Для обновления дашборда из нового комплекта выполни `sudo sh install.sh --provision-only`. Если у источника Loki другой UID, укажи его после `--provision-only`. Если настройка A прервалась, после исправления причины повтори `sudo honeypot setup-remote`. Для ручной настройки туннеля и проверки событий смотри [основную инструкцию](https://github.com/notfounddd/honeypot/blob/v0.7.0/README.md).
+Для уже работающих Grafana и Loki выполни `sudo sh install.sh --provision-only` из каталога комплекта. При другом UID источника Loki передай его после `--provision-only`.
 
-## Доступ и диагностика
+## Запуск
 
-На рабочем компьютере открой доступ к Grafana через SSH, подставив пользователя и адрес машины с Grafana:
+На A запусти `sudo honeypot tui`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/v0.8.0/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
-Открой [дашборд Honeypot](http://127.0.0.1:13000/d/honeypot). Логин — `admin`. Начальный пароль на машине с Grafana можно посмотреть командой
+Открой [дашборд](http://127.0.0.1:13000/d/honeypot). Начальный пароль admin можно прочитать на машине с Grafana командой `sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env`.
 
-```bash
-sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
-```
+## Подробное описание реализации
 
-На A запусти `sudo honeypot doctor` или `sudo honeypot --json doctor`. Проверка не создаёт тестового события и возвращает код 1 при сбое обязательной проверки. Локальная Grafana проверяется в информационных целях. При удалённом мониторинге проверь туннель и Alloy:
+Alloy отправляет события датчика в Loki напрямую или через SSH-туннель. Loki хранит журналы в `/var/lib/loki` семь дней. Проверка на A выполняется командой `sudo honeypot doctor`. При удалённом мониторинге проверь `curl -fsS http://127.0.0.1:13100/ready` и `systemctl status honeypot-tunnel`. Для проверки доставки создай обращение к ловушке и найди событие в Grafana.
 
-```bash
-sudo systemctl status honeypot-tunnel
-sudo journalctl -u honeypot-tunnel -u alloy -n 50 --no-pager
-curl -fsS --max-time 5 http://127.0.0.1:13100/ready
-```
+# Honeypot monitoring kit
 
-На машине с Loki проверь `curl -fsS http://127.0.0.1:3100/ready`.
+## Brief description
 
-## Honeypot monitoring kit
+The v0.8.0 kit installs Grafana, Loki and OpenSSH Server on Ubuntu. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
 
-### Description
+## Installation on one machine
 
-The kit installs Grafana, Loki and OpenSSH Server on Ubuntu, and provisions the **Honeypot** dashboard and **Honeypot inbound activity** rule. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. Loki retains logs in `/var/lib/loki` for seven days.
-
-The dashboard shows the event graph at the top left and the total on the right. The inventory below includes quiet decoys, and the event log appears at the bottom. Decoys disappear from the inventory about two minutes after their sensor stops. Configure a contact point and policy in **Grafana Alerting** for external notifications.
-
-The v0.7.0 sensor supports SMTP and Redis. SMTP rejects RCPT and DATA and never relays mail. Redis supports RESP2/RESP3, PING and synthetic INFO, with AUTH when test credentials are configured. Passwords and request contents are not logged. The main instructions include example requests.
-
-### One Linux / Ubuntu machine
-
-Extract the v0.7.0 source on Ubuntu and run
+Extract Source code v0.8.0 and run from the project directory
 
 ```bash
 sudo sh deploy/setup.sh --local
-sudo honeypot tui
 ```
 
-The installer sets up the stack and direct delivery to Loki. In the TUI, select **LAN: virtual interface for each honeypot**, the LAN interface and free addresses outside the DHCP allocation range. Replace the example IPs with addresses in the interface subnet or remove the examples. Select **Save and restart decoys**. To upgrade, rerun the installer from the new archive. See the [main instructions](https://github.com/notfounddd/honeypot/blob/v0.7.0/README.en.md) for network configuration and verification.
+## Installation on separate machines
 
-### Two Linux / Ubuntu machines
-
-On Ubuntu B, extract the monitoring archive and install the services.
+On Ubuntu B, extract the monitoring archive and install the services
 
 ```bash
-tar -xzf honeypot-monitoring-v0.7.0.tar.gz
+tar -xzf honeypot-monitoring-v0.8.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
-On Ubuntu A, run `sudo sh deploy/setup.sh --remote` from the source directory. Enter B's address, an existing SSH user and the port. On a trusted console on B, run the complete `python3 ./authorize-sensor.py --host HOST --port PORT --user USER 'ssh-ed25519 …'` command printed by the installer from the `honeypot-monitoring` directory as that user. Paste the helper's `known_hosts` line unchanged into the installer on A. The installer verifies the server key, starts the tunnel and waits for Loki's `/ready` response. No private keys or passwords need to be transferred.
+On Ubuntu A, extract the source and run `sudo sh deploy/setup.sh --remote`. Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `honeypot-monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd keeps the tunnel running after reboot and reconnects after a break.
 
-If Grafana and Loki already run on B, skip package installation. To update the dashboard from the new kit, run `sudo sh install.sh --provision-only`. If the Loki data source has a different UID, pass it after `--provision-only`. If setup on A is interrupted, fix the cause and rerun `sudo honeypot setup-remote`. See the [main instructions](https://github.com/notfounddd/honeypot/blob/v0.7.0/README.en.md) for manual tunnel setup and event verification.
+For an existing Grafana and Loki installation, run `sudo sh install.sh --provision-only` from the kit directory. Pass a different Loki data source UID after `--provision-only` if needed.
 
-### Access and diagnostics
+## Launch
 
-From your workstation, open Grafana through SSH, replacing the user and address with those of the Grafana machine.
+On A, run `sudo honeypot tui`. See the [main guide](https://github.com/notfounddd/honeypot/blob/v0.8.0/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
 ```
 
-Open the [Honeypot dashboard](http://127.0.0.1:13000/d/honeypot). The login is `admin`. On the Grafana machine, read the initial password with
+Open the [dashboard](http://127.0.0.1:13000/d/honeypot). Read the initial admin password on the Grafana machine with `sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env`.
 
-```bash
-sudo cut -d= -f2- /etc/grafana/honeypot-monitoring-admin.env
-```
+## Implementation details
 
-On A, run `sudo honeypot doctor` or `sudo honeypot --json doctor`. The check emits no test event and exits with code 1 if a required check fails. Local Grafana health is informational. For remote monitoring, check the tunnel and Alloy.
-
-```bash
-sudo systemctl status honeypot-tunnel
-sudo journalctl -u honeypot-tunnel -u alloy -n 50 --no-pager
-curl -fsS --max-time 5 http://127.0.0.1:13100/ready
-```
-
-On the Loki machine, check `curl -fsS http://127.0.0.1:3100/ready`.
+Alloy sends sensor events to Loki directly or through SSH. Loki retains logs in `/var/lib/loki` for seven days. Run `sudo honeypot doctor` on A. For remote monitoring, check `curl -fsS http://127.0.0.1:13100/ready` and `systemctl status honeypot-tunnel`. Generate a decoy request and look for the event in Grafana to verify delivery.

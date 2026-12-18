@@ -162,13 +162,18 @@ def lan_down():
 
 def network_up(config):
     network_down()
-    if config["network_mode"] in ("lan", "routed"):
+    if config["network_mode"] in ("ipvlan", "macvlan"):
+        from . import virtual
+        virtual.up(config)
+    elif config["network_mode"] in ("lan", "routed"):
         lan_up(config)
     elif config["network_mode"] == "isolated":
         namespace_up(config)
 
 
 def network_down():
+    from . import virtual
+    virtual.down()
     lan_down()
     namespace_down()
 

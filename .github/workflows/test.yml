@@ -32,3 +32,13 @@ jobs:
           for installer in deploy/*.sh deploy/monitoring/*.sh; do
             sh -n "$installer"
           done
+      - name: Verify virtual decoys in a disposable network
+        if: matrix.python == '3.11'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y iputils-arping nftables
+          work=$(mktemp -d)
+          chmod 755 "$work"
+          cp -r honeypot tests "$work/"
+          cd "$work"
+          sudo unshare --mount --net --propagation private sh tests/virtual-linux.sh

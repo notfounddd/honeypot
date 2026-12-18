@@ -1,5 +1,6 @@
 import curses
 import ipaddress
+import json
 import subprocess
 import textwrap
 
@@ -143,9 +144,39 @@ def tunnel_form(ui, current):
     return tunnel
 
 
+def virtual_interface(ui, default):
+    from .virtual import inspect_link
+
+    links = json.loads(subprocess.run(
+        ["ip", "-j", "-4", "addr", "show"], check=True, capture_output=True, text=True,
+    ).stdout)
+    names = [link["ifname"] for link in links
+             if "UP" in link.get("flags", []) and "LOOPBACK" not in link.get("flags", [])
+             and not link["ifname"].startswith(("hp-", "hpt", "honeypot-"))
+             and link.get("link_type") == "ether"
+             and any(addr.get("scope") == "global" for addr in link.get("addr_info", []))]
+    if not names:
+        raise ValueError("No active Ethernet interface with a global IPv4 address")
+    names.sort(key=lambda name: (name != default, name))
+    interface = names[ui.menu("Select network interface", names)]
+    details = inspect_link(interface)
+    labels = [
+        f"{translate(ui.language, 'Interface')}: {interface}",
+        f"{translate(ui.language, 'Address')}: {details['address']}",
+        f"{translate(ui.language, 'Subnet')}: {details['network']}",
+        f"{translate(ui.language, 'Gateway')}: {details.get('gateway') or '—'}",
+        "Continue",
+    ]
+    while ui.menu("Detected network settings", labels) != len(labels) - 1:
+        pass
+    return interface
+
+
 def edit_network(ui, config):
-    modes = ["lan", "isolated", "existing", "managed", "routed"]
+    modes = ["ipvlan", "macvlan", "lan", "isolated", "existing", "managed", "routed"]
     mode = modes[ui.menu("Network mode", [
+        "IPVLAN L2: shared MAC address",
+        "MACVLAN: individual MAC addresses",
         "LAN: virtual interface for each honeypot",
         "Isolated network namespace and IPv4 pool",
         "Addresses configured on an existing Linux interface",
@@ -153,6 +184,11 @@ def edit_network(ui, config):
         "Routed network with DHCP route advertisement",
     ])]
     updated = {**config, "network_mode": mode}
+    if mode in ("ipvlan", "macvlan"):
+        updated["interface"] = virtual_interface(ui, config.get("interface", ""))
+        ui.menu("Use reserved, unused IP addresses in the detected subnet", ["Continue"])
+        updated["resolve_hostname"] = ui.menu("Resolve source hostname using system DNS?", ["Yes", "No"]) == 0
+        return updated
     if mode in ("isolated", "routed"):
         prompt = "Routed IPv4 subnet in CIDR notation" if mode == "routed" else "Isolated IPv4 subnet in CIDR notation"
         cidr = ui.field(prompt, config.get("pool", "10.77.31.0/29"))
@@ -269,6 +305,9 @@ def edit(path):
                     config = {**config, "language": selected}
                     ui.language = selected
                 elif choice in (5, 6, 7):
+                    if config["network_mode"] in ("ipvlan", "macvlan"):
+                        from .virtual import validate_link
+                        validate_link(config)
                     if config["network_mode"] == "lan":
                         from .topology import validate_lan
                         # The running managed service removes its aliases on restart.
@@ -293,7 +332,7 @@ def edit(path):
                 message = ""
             except Cancel:
                 message = translate(ui.language, "Cancelled")
-            except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+            except (ValueError, KeyError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 ui.menu(str(exc), ["Back"])
                 message = ""
 

@@ -158,6 +158,9 @@ async def run(config):
     conflicts = 0
     try:
         await monitor.start()
+        if "_virtual" in config:
+            from .workers import drop_raw
+            drop_raw()
         for host in hosts.values():
             for service in host["services"]:
                 try:

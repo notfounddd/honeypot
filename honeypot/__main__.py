@@ -17,6 +17,7 @@ def main():
     parser.add_argument("command", choices=["dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
                                            "tunnel-run", "setup-local", "setup-remote", "doctor",
                                            "run", "network-up", "network-down", "_run-in-namespace"])
+    parser.add_argument("--decoy-ip", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.json and args.command != "doctor":
         parser.error("--json applies only to doctor")
@@ -47,6 +48,14 @@ def main():
             configure(args.config, remote=args.command == "setup-remote")
             return 0
         config = load(args.config)
+        if config["network_mode"] in ("ipvlan", "macvlan"):
+            if args.command == "run":
+                from .workers import supervise
+                asyncio.run(supervise(config, args.config.resolve(), args.service_user or "honeypot"))
+                return 0
+            if args.command == "_run-in-namespace":
+                from .workers import worker_config
+                config = worker_config(config, args.decoy_ip)
         if args.command == "dhcp-config":
             from .topology import dhcp_config
             print(dhcp_config(config))

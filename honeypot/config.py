@@ -95,8 +95,8 @@ def validate(config):
     if config.get("language", "en") not in ("en", "ru"):
         raise ValueError("language must be en or ru")
     mode = config.get("network_mode")
-    if mode not in {"isolated", "existing", "managed", "lan", "routed"}:
-        raise ValueError("network_mode must be lan, routed, isolated, existing or managed")
+    if mode not in {"isolated", "existing", "managed", "lan", "routed", "ipvlan", "macvlan"}:
+        raise ValueError("network_mode must be ipvlan, macvlan, lan, routed, isolated, existing or managed")
     if not isinstance(config.get("resolve_hostname", True), bool):
         raise ValueError("resolve_hostname must be true or false")
     if mode in ("isolated", "routed"):

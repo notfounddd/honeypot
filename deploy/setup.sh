@@ -46,7 +46,7 @@ if [ "$mode" = local ]; then
 else
     sh deploy/monitoring/setup-grafana-apt.sh
 fi
-DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 nftables util-linux openssh-client
+DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 iputils-arping nftables util-linux openssh-client
 sh deploy/install.sh
 
 if [ ! -e /etc/honeypot/config.json ]; then

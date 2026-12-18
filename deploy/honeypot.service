@@ -13,6 +13,7 @@ ExecStart=/opt/honeypot/venv/bin/honeypot --service-user honeypot run
 ExecStopPost=/opt/honeypot/venv/bin/honeypot network-down
 Restart=on-failure
 RestartSec=5s
+TimeoutStartSec=6min
 TimeoutStopSec=15s
 KillMode=control-group
 UMask=0077
