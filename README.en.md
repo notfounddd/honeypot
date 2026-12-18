@@ -6,13 +6,11 @@ English | [Русский](README.md)
 
 Honeypot creates network decoys on Linux. In the TUI, configure IPs, names, Linux or Windows personas, SSH, FTP, HTTP, Telnet, SMTP and Redis services, ports and displayed versions. SSH, FTP and Telnet require test credentials. HTTP and Redis credentials are optional. SMTP runs without AUTH and accepts no mail. Alloy sends events from journald to Loki, and Grafana displays the Honeypot dashboard.
 
-The `main` branch lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks support IPVLAN L2 and MACVLAN. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
-
-The new network selection is available in the `main` source branch. The installation instructions below link to stable release v0.8.0. To use the new wizard, install the sensor from the `main` source directory with the same installation command.
+The network wizard lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks support IPVLAN L2 and MACVLAN. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
 
 ## Installation on one machine
 
-On Ubuntu with systemd and APT access, download Source code from the [v0.8.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.8.0), extract it and open the directory containing `deploy/setup.sh`.
+On Ubuntu with systemd and APT access, download Source code from the [v0.9.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.9.0), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -24,17 +22,17 @@ The installer sets up Honeypot, Alloy, Grafana and Loki, configures local delive
 
 Ubuntu A runs decoys and Alloy. Ubuntu B runs Grafana and Loki. A needs SSH access to B.
 
-On B, download `honeypot-monitoring-v0.8.0.tar.gz` from the release and run
+On B, download `honeypot-monitoring-v0.9.0.tar.gz` from the [v0.9.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.9.0) and run
 
 ```bash
-tar -xzf honeypot-monitoring-v0.8.0.tar.gz
+tar -xzf honeypot-monitoring-v0.9.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
 
 The kit installs Grafana, Loki and OpenSSH Server. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. If the stack already runs, use `sudo sh install.sh --provision-only` from the kit directory to add the dashboard. For a different Loki data source UID, pass it after `--provision-only`.
 
-On A, extract Source code v0.8.0 and run
+On A, extract Source code v0.9.0 and run
 
 ```bash
 sudo sh deploy/setup.sh --remote
@@ -50,7 +48,7 @@ sudo honeypot tui
 
 Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clears a field. To switch language, select Language: English, then Русский (RU).
 
-On the `main` branch, start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
+Start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
 
 1. **Local network** — select the Ubuntu interface and free addresses in its subnet. IPVLAN L2 or MACVLAN is used. Clients in that segment need no additional route.
 2. **Another existing subnet** — enter decoy addresses in the intended subnet. Individual addresses use `/32` routes. Confirm the addresses are reserved for decoys and unused.
@@ -58,9 +56,25 @@ On the `main` branch, start by selecting a network in the TUI wizard. **Network 
 
 You can keep the current selection or open advanced network settings. After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Ubuntu. It prints MikroTik and Linux examples using a candidate Ubuntu address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to Ubuntu. The system does not change the router configuration.
 
+### Choosing a route
+
+For sensor `172.16.169.129` and decoy `192.168.50.50` in an existing subnet, the wizard suggests a host route. Verify that the router serves the clients and can reach the sensor directly. On MikroTik the command looks like this.
+
+```routeros
+/ip route add dst-address=192.168.50.50/32 gateway=172.16.169.129
+```
+
+If the entire `192.168.50.0/24` network is reserved for decoys, choose the third scenario. This Linux router example lasts until reboot.
+
+```bash
+sudo ip route add 192.168.50.0/24 via 172.16.169.129
+```
+
+Use only the applicable scenario and platform. If the wizard cannot identify a unique gateway, confirm the router with your network administrator.
+
 If a client considers the decoy address on-link under its subnet mask, it uses ARP and does not send the packet to its router. A route on the router alone cannot provide access from that segment. Choose a separate subnet or coordinate decoy placement in that segment with the network administrator.
 
-Replace both sample addresses with reserved LAN addresses or remove the examples. For a batch, enter the first address and the number of consecutive addresses. Confirm the range. Each copy inherits the services and test credentials and gets a hostname suffix such as `-2` or `-3`. The sensor supports up to 64 decoys.
+Replace both sample addresses with reserved addresses in the selected network or remove the examples. For an IPVLAN or MACVLAN batch, enter the first address and the number of consecutive addresses. Confirm the range. Each copy inherits the services and test credentials and gets a hostname suffix such as `-2` or `-3`. The sensor supports up to 64 decoys.
 
 1. Inspect interfaces with `ip -br -4 addr`. In **Network settings**, select the scenario and interface connected to the intended LAN. Confirm that the network permits additional IPs.
 2. In **Add honeypot**, set an IP in the selected network, hostname, OS persona and services with ports, versions and test credentials. Each decoy needs a unique IP and hostname.
