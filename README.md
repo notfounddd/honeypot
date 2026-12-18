@@ -64,7 +64,7 @@ sudo honeypot tui
 
 ### Routed Network через DHCP
 
-Режим доступен в ветке `main` после v0.6.0. Обнови датчик из этой ветки командой `sudo sh deploy/install.sh`. В `sudo honeypot tui` выбери **Настройки сети → Маршрутизируемая сеть с объявлением маршрута через DHCP**. Задай пул `10.77.31.0/29`, интерфейс `ens33` и адреса ловушек из пула. Первый доступный IP зарезервирован. Выбери **Сохранить и перезапустить ловушки**.
+Распакуй исходный код v0.7.0 и обнови датчик из каталога проекта командой `sudo sh deploy/install.sh`. В `sudo honeypot tui` выбери **Настройки сети → Маршрутизируемая сеть с объявлением маршрута через DHCP**. Задай пул `10.77.31.0/29`, интерфейс `ens33` и адреса ловушек из пула. Первый доступный IP зарезервирован. Выбери **Сохранить и перезапустить ловушки**.
 
 Ubuntu назначает адреса локальным виртуальным интерфейсам и фильтрует трафик через nftables. Пересылка IP и NAT не нужны. Закрепи IP датчика в DHCP. Датчик и клиент должны находиться в одной LAN с общим шлюзом. На датчике создай файл маршрутов.
 
@@ -111,7 +111,7 @@ python -m unittest discover -s tests -v
 
 ## Одна машина Linux / Ubuntu
 
-Инструкции рассчитаны на Ubuntu с systemd и доступом к APT. Скачай **Source code** из [релиза v0.6.0](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), распакуй архив и открой каталог с `deploy/setup.sh`.
+Инструкции рассчитаны на Ubuntu с systemd и доступом к APT. Скачай **Source code** из [релиза v0.7.0](https://github.com/notfounddd/honeypot/releases/tag/v0.7.0), распакуй архив и открой каталог с `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -206,10 +206,10 @@ Ubuntu A запускает ловушки и Alloy. Ubuntu B принимает
 
 ### Ubuntu B — мониторинг
 
-Скачай `honeypot-monitoring-v0.6.0.tar.gz` из [релиза](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), перенеси на B и выполни:
+Скачай `honeypot-monitoring-v0.7.0.tar.gz` из [релиза](https://github.com/notfounddd/honeypot/releases/tag/v0.7.0), перенеси на B и выполни:
 
 ```bash
-tar -xzf honeypot-monitoring-v0.6.0.tar.gz
+tar -xzf honeypot-monitoring-v0.7.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -218,7 +218,7 @@ sudo sh install.sh
 
 ### Ubuntu A — датчик и SSH-туннель
 
-Распакуй исходный код v0.6.0 на A, открой каталог с `deploy/setup.sh` и выполни:
+Распакуй исходный код v0.7.0 на A, открой каталог с `deploy/setup.sh` и выполни:
 
 ```bash
 sudo sh deploy/setup.sh --remote

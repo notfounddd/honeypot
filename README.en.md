@@ -64,7 +64,7 @@ Select **Save changes** to return to the main menu, then **Save and apply Loki d
 
 ### Routed Network via DHCP
 
-Use the `main` branch after v0.6.0. Upgrade the sensor with `sudo sh deploy/install.sh`. In `sudo honeypot tui` select **Network settings → Routed network with DHCP route advertisement**. Enter the pool `10.77.31.0/29`, interface `ens33` and decoy addresses in the pool. The first usable address is reserved. Select **Save and restart decoys**.
+Use the v0.7.0 source archive. Upgrade the sensor with `sudo sh deploy/install.sh`. In `sudo honeypot tui` select **Network settings → Routed network with DHCP route advertisement**. Enter the pool `10.77.31.0/29`, interface `ens33` and decoy addresses in the pool. The first usable address is reserved. Select **Save and restart decoys**.
 
 Ubuntu assigns local virtual addresses and filters traffic with nftables. No IP forwarding or NAT is needed. Reserve the sensor IP in DHCP. Clients and sensor must share a LAN and gateway. Generate the routes on the sensor.
 
@@ -111,7 +111,7 @@ python -m unittest discover -s tests -v
 
 ## One Linux / Ubuntu machine
 
-These steps use Ubuntu with systemd and APT access. Download **Source code** from the [v0.6.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), extract it and open the directory containing `deploy/setup.sh`.
+These steps use Ubuntu with systemd and APT access. Download **Source code** from the [v0.7.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.7.0), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -206,10 +206,10 @@ Ubuntu A runs the decoys and Alloy. Ubuntu B stores events in Loki and displays 
 
 ### Ubuntu B — monitoring
 
-Download `honeypot-monitoring-v0.6.0.tar.gz` from the [release](https://github.com/notfounddd/honeypot/releases/tag/v0.6.0), transfer it to B and run
+Download `honeypot-monitoring-v0.7.0.tar.gz` from the [release](https://github.com/notfounddd/honeypot/releases/tag/v0.7.0), transfer it to B and run
 
 ```bash
-tar -xzf honeypot-monitoring-v0.6.0.tar.gz
+tar -xzf honeypot-monitoring-v0.7.0.tar.gz
 cd honeypot-monitoring
 sudo sh install.sh
 ```
@@ -218,7 +218,7 @@ The kit installs Grafana, Loki and OpenSSH Server, enables their services at boo
 
 ### Ubuntu A — sensor and SSH tunnel
 
-Extract the v0.6.0 source on A, open the directory containing `deploy/setup.sh` and run
+Extract the v0.7.0 source on A, open the directory containing `deploy/setup.sh` and run
 
 ```bash
 sudo sh deploy/setup.sh --remote
