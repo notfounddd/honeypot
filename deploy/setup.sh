@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-    printf '%s\n' "Usage: sudo sh $0 [--local|--remote]"
+    printf '%s\n' "Usage: sudo sh $0 [--local|--remote|--sensor-only|--standalone]"
 }
 
 if [ "${1:-}" = "--help" ]; then
@@ -16,6 +16,8 @@ fi
 
 case "${1:-}" in
     --local) mode=local ;;
+    --sensor-only) mode=sensor-only ;;
+    --standalone) mode=standalone ;;
     --remote) mode=remote ;;
     "")
         printf '%s\n' 'Где устанавливаем мониторинг?' \
@@ -37,23 +39,62 @@ if [ "$mode" = remote ] && [ ! -t 0 ]; then
 fi
 
 cd "$(dirname "$0")/.."
+if [ "$mode" = standalone ]; then
+    for tool in ip nft arping setpriv useradd flock; do
+        command -v "$tool" >/dev/null || { echo "Missing required command: $tool" >&2; exit 1; }
+    done
+    HP_STANDALONE=1 sh deploy/install.sh
+    if [ ! -e /etc/honeypot/config.json ]; then
+        install -o root -g honeypot -m 0640 deploy/default.json /etc/honeypot/config.json
+    fi
+    echo 'Configure with sudo honeypot tui, choose Save and exit, then run sudo honeypot-foreground.'
+    exit 0
+fi
+hp_dir="$PWD/deploy/monitoring"
+. "$hp_dir/packages.sh"
+hp_detect
 was_active=false
 if systemctl is-active --quiet honeypot; then
     was_active=true
 fi
-if [ "$mode" = local ]; then
-    sh deploy/monitoring/install.sh
+if [ "$mode" = sensor-only ]; then
+    if [ "$hp_family" = apt ] && [ "${HONEYPOT_OFFLINE:-0}" != 1 ]; then apt-get update; fi
+    hp_sensor_base
 else
-    sh deploy/monitoring/setup-grafana-apt.sh
+    if [ "$mode" = local ]; then
+        if [ "$hp_family" = preinstalled ]; then
+            sh deploy/monitoring/install.sh --provision-only
+        else
+            sh deploy/monitoring/install.sh
+        fi
+    else
+        hp_prepare
+    fi
+    hp_sensor_deps
 fi
-DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 iputils-arping nftables util-linux openssh-client
-sh deploy/install.sh
+for tool in ip nft arping setpriv useradd flock; do
+    command -v "$tool" >/dev/null || { echo "Missing required command: $tool" >&2; exit 1; }
+done
+if [ "$mode" != sensor-only ]; then
+    command -v alloy >/dev/null && [ -f /etc/alloy/config.alloy ] || {
+        echo "Install Grafana Alloy with /etc/alloy/config.alloy first." >&2; exit 1;
+    }
+fi
+HP_PYTHON="$hp_python" sh deploy/install.sh
 
 if [ ! -e /etc/honeypot/config.json ]; then
     install -o root -g honeypot -m 0640 deploy/default.json /etc/honeypot/config.json
     echo 'No decoys configured. Create your first decoy with sudo honeypot tui.'
 fi
-honeypot "setup-$mode"
+if [ "$mode" = sensor-only ]; then
+    if ! grep -q "^// BEGIN HONEYPOT" /etc/alloy/config.alloy 2>/dev/null; then
+        touch /etc/honeypot/sensor-only
+    fi
+    systemctl enable --now honeypot
+    echo 'Sensor installed. Configure decoys with sudo honeypot tui. Logs: sudo journalctl -u honeypot -f'
+else
+    honeypot "setup-$mode"
+fi
 if [ "$was_active" = true ]; then
     systemctl restart honeypot
 fi
