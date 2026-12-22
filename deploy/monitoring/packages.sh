@@ -13,10 +13,6 @@ hp_detect() {
         echo 'A running systemd system is required.' >&2
         return 1
     }
-    hp_detect_packages
-}
-
-hp_detect_packages() {
     hp_python=python3
     hp_ssh_service=sshd
     if [ "${HONEYPOT_PREINSTALLED:-0}" = 1 ]; then

@@ -33,8 +33,8 @@ def _remote_settings(previous):
         "--port", str(settings["port"]), "--user", settings["user"], public_key,
     ])
     print(
-        "\nНа Linux B откройте каталог мониторинга с файлом authorize-sensor.py.\n"
-        "On Linux B, open the monitoring directory containing authorize-sensor.py.\n"
+        "\nНа Linux B распакуйте архив мониторинга и откройте каталог honeypot-monitoring.\n"
+        "On Linux B, extract the monitoring archive and open its honeypot-monitoring directory.\n"
         "Для установки Grafana и Loki / To install Grafana and Loki: sudo sh install.sh\n"
         f"В консоли B от имени {user}, без sudo / On the console of B as {user}, without sudo:\n\n"
         f"    {command}\n"
