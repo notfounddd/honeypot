@@ -7,21 +7,23 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 cd "$(dirname "$0")/.."
+python=${HP_PYTHON:-python3}
+"$python" -c 'import sys, venv, curses; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11+ with venv and curses required." >&2; exit 1; }
 home=/opt/honeypot
 config=/etc/honeypot
 state=/var/lib/honeypot
 if ! id honeypot >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir "$state" --shell /usr/sbin/nologin honeypot
+    useradd --system --user-group --home-dir "$state" --shell "$(command -v nologin || echo /bin/false)" honeypot
 fi
 if ! id honeypot-tunnel >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin honeypot-tunnel
+    useradd --system --user-group --home-dir /nonexistent --shell "$(command -v nologin || echo /bin/false)" honeypot-tunnel
 fi
 install -d -m 0755 "$home"
 install -d -m 0750 -o root -g honeypot "$config"
 install -d -m 0750 -o root -g honeypot-tunnel "$config/ssh"
 install -d -m 0700 -o honeypot -g honeypot "$state"
 if [ ! -x "$home/venv/bin/python" ]; then
-    python3 -m venv "$home/venv"
+    "$python" -m venv "$home/venv"
 fi
 # Build from a snapshot so setuptools leaves the checkout clean.
 build=$(mktemp -d)

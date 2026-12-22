@@ -37,6 +37,9 @@ if [ "$mode" = remote ] && [ ! -t 0 ]; then
 fi
 
 cd "$(dirname "$0")/.."
+hp_dir="$PWD/deploy/monitoring"
+. "$hp_dir/packages.sh"
+hp_detect
 was_active=false
 if systemctl is-active --quiet honeypot; then
     was_active=true
@@ -44,10 +47,10 @@ fi
 if [ "$mode" = local ]; then
     sh deploy/monitoring/install.sh
 else
-    sh deploy/monitoring/setup-grafana-apt.sh
+    hp_prepare
 fi
-DEBIAN_FRONTEND=noninteractive apt-get install -y alloy python3 python3-venv iproute2 iputils-arping nftables util-linux openssh-client
-sh deploy/install.sh
+hp_sensor_deps
+HP_PYTHON="$hp_python" sh deploy/install.sh
 
 if [ ! -e /etc/honeypot/config.json ]; then
     install -o root -g honeypot -m 0640 deploy/default.json /etc/honeypot/config.json

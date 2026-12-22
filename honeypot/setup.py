@@ -15,7 +15,7 @@ def _prompt(label, default=""):
 
 
 def _remote_settings(previous):
-    host = _prompt("Адрес Ubuntu B / Ubuntu B address", previous.get("host", ""))
+    host = _prompt("Адрес Linux B / Linux B address", previous.get("host", ""))
     user = _prompt("Пользователь SSH на B / SSH user on B", previous.get("user", ""))
     port = _prompt("Порт SSH / SSH port", str(previous.get("port", 22)))
     if not port.isascii() or not port.isdecimal():
@@ -33,8 +33,8 @@ def _remote_settings(previous):
         "--port", str(settings["port"]), "--user", settings["user"], public_key,
     ])
     print(
-        "\nНа Ubuntu B распакуйте архив мониторинга и откройте каталог honeypot-monitoring.\n"
-        "On Ubuntu B, extract the monitoring archive and open its honeypot-monitoring directory.\n"
+        "\nНа Linux B откройте каталог мониторинга с файлом authorize-sensor.py.\n"
+        "On Linux B, open the monitoring directory containing authorize-sensor.py.\n"
         "Для установки Grafana и Loki / To install Grafana and Loki: sudo sh install.sh\n"
         f"В консоли B от имени {user}, без sudo / On the console of B as {user}, without sudo:\n\n"
         f"    {command}\n"

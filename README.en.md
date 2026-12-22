@@ -10,7 +10,7 @@ The network wizard lets you select a local network, another existing subnet, or 
 
 ## Installation on one machine
 
-On Ubuntu with systemd and APT access, download the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz), extract it and open the directory containing `deploy/setup.sh`.
+On Linux with systemd, download the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -18,15 +18,18 @@ sudo sh deploy/setup.sh --local
 
 The installer sets up Honeypot, Alloy, Grafana and Loki, configures local delivery and enables the services. Rerunning it preserves the decoy configuration. To upgrade, use the same command from the new archive.
 
+### Linux package support
+
+The installer detects APT or DNF. Full installation requires systemd, Python 3.11+ and available Grafana, Loki and Alloy packages. If the external repository is blocked, configure a trusted mirror and run `sudo env HONEYPOT_SYSTEM_REPOS=1 sh deploy/setup.sh --local`. The bundled Grafana signing key is checked by SHA-256. Package availability depends on the distribution and architecture.
+
 ## Installation on separate machines
 
-Ubuntu A runs decoys and Alloy. Ubuntu B runs Grafana and Loki. A needs SSH access to B.
+Linux A runs decoys and Alloy. Linux B runs Grafana and Loki. A needs SSH access to B.
 
-On B, download `honeypot-monitoring-v0.10.0.tar.gz` from the [v0.10.0 release](https://github.com/notfounddd/honeypot/releases/tag/v0.10.0) and run
+Copy only the `deploy/monitoring` directory from `main` to B. It includes the key and installation scripts. The v0.10.0 archive contains the previous installer.
 
 ```bash
-tar -xzf honeypot-monitoring-v0.10.0.tar.gz
-cd honeypot-monitoring
+cd monitoring
 sudo sh install.sh
 ```
 
@@ -38,7 +41,7 @@ On A, extract the [source archive from `main`](https://github.com/notfounddd/hon
 sudo sh deploy/setup.sh --remote
 ```
 
-Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `honeypot-monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd starts the tunnel after reboot and reconnects after a break. No private key needs to be transferred. If setup is interrupted, fix the cause and rerun `sudo honeypot setup-remote`.
+Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd starts the tunnel after reboot and reconnects after a break. No private key needs to be transferred. If setup is interrupted, fix the cause and rerun `sudo honeypot setup-remote`.
 
 ## Launch
 
@@ -50,15 +53,15 @@ Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clear
 
 Start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
 
-1. **Local network** — select the Ubuntu interface and free addresses in its subnet. The wizard goes straight to interface selection and uses IPVLAN L2 with a shared MAC address. Clients in that segment need no additional route.
+1. **Local network** — select the sensor interface and free addresses in its subnet. The wizard goes straight to interface selection and uses IPVLAN L2 with a shared MAC address. Clients in that segment need no additional route.
 2. **Another existing subnet** — enter decoy addresses in the intended subnet. Individual addresses use `/32` routes. Confirm the addresses are reserved for decoys and unused.
-3. **New dedicated network** — enter the network CIDR and decoy addresses. Access from other segments requires a route to the dedicated network through Ubuntu.
+3. **New dedicated network** — enter the network CIDR and decoy addresses. Access from other segments requires a route to the dedicated network through the sensor.
 
 For a separate MAC per decoy, choose **Advanced settings → MACVLAN: individual MAC addresses**. Check that the switch and hypervisor allow multiple MAC addresses on one port. To retain an existing MACVLAN setup after upgrading, choose **Keep current settings**.
 
 A fresh install from `main` starts with zero decoys. The service waits without creating decoy interfaces or opening emulated ports. Select a network, then **Add honeypot** and **Save and restart decoys**. Upgrading preserves existing decoys.
 
-After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Ubuntu. It prints MikroTik and Linux examples using a candidate Ubuntu address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to Ubuntu. The system does not change the router configuration.
+After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Linux. It prints MikroTik and Linux examples using a candidate sensor address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to the sensor. The system does not change the router configuration.
 
 ### Choosing a route
 
