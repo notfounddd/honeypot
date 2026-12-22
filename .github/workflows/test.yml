@@ -84,9 +84,10 @@ jobs:
             hp_detect_packages
             hp_prepare
             hp_sensor_base
+            hp_monitor_deps
             "$hp_python" -c "import curses, venv, sys; assert sys.version_info >= (3, 11)"
             for tool in ip arping nft setpriv; do command -v "$tool"; done
             case "$hp_family" in
               apt) apt-get -s install grafana loki alloy ;;
-              dnf) dnf -y --downloadonly install grafana loki alloy ;;
+              dnf) dnf -y install --downloadonly grafana loki alloy ;;
             esac'
