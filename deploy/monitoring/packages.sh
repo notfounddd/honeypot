@@ -130,10 +130,7 @@ EOF
 hp_monitor_deps() {
     case "$hp_family" in
         apt) hp_install ca-certificates curl openssl "$hp_python" openssh-server ;;
-        dnf)
-            hp_install ca-certificates openssl "$hp_python" openssh-server
-            if ! command -v curl >/dev/null 2>&1; then hp_install curl; fi
-            ;;
+        dnf) hp_install ca-certificates curl openssl "$hp_python" openssh-server ;;
         preinstalled) : ;;
         *) return 1 ;;
     esac
@@ -154,9 +151,9 @@ hp_sensor_base() {
             ;;
         dnf)
             if [ "$hp_python" = python3.11 ]; then
-                hp_install python3.11 python3.11-pip iproute iputils nftables util-linux shadow-utils openssh-clients
+                hp_install python3.11 python3.11-pip iproute iputils nftables util-linux openssh-clients
             else
-                hp_install python3 python3-pip iproute iputils nftables util-linux shadow-utils openssh-clients
+                hp_install python3 python3-pip iproute iputils nftables util-linux openssh-clients
             fi
             ;;
         preinstalled) : ;;
