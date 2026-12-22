@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authorize a dedicated Honeypot sensor key for Loki forwarding on Linux."""
+"""Authorize a dedicated Honeypot sensor key for Loki forwarding on Ubuntu."""
 
 import argparse
 import base64

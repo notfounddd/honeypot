@@ -175,7 +175,7 @@ def virtual_interface(ui, default):
 def choose_network(ui, config):
     current = translate(ui.language, config["network_mode"])
     choice = ui.menu("Choose a network for all decoys", [
-        "Local network of this host",
+        "Local network of this Ubuntu host",
         "Another existing subnet (one /32 per decoy)",
         "New dedicated decoy network (whole subnet)",
         f"{translate(ui.language, 'Keep current settings')} ({current})",

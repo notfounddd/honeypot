@@ -296,11 +296,11 @@ def route_guide(config, *, replacing_isolated=False):
     lines = [
         "На маршрутизаторе по пути от клиентов, напрямую подключённом к сети датчика"
         if ru else "On the router on the client path directly attached to the sensor network",
-        f"{sensor.network}  →  Linux {sensor.ip} ({config['interface']})",
+        f"{sensor.network}  →  Ubuntu {sensor.ip} ({config['interface']})",
     ]
     if target and target in sensor.network and target != sensor.ip:
-        lines.append((f"Возможный маршрутизатор {target} — шлюз датчика. Проверьте путь от клиентов."
-                      if ru else f"Candidate router {target} is the sensor gateway. Verify the client path."))
+        lines.append((f"Возможный маршрутизатор {target} — шлюз Ubuntu. Проверьте путь от клиентов."
+                      if ru else f"Candidate router {target} is Ubuntu's gateway. Verify the client path."))
     else:
         lines.append("Адрес маршрутизатора однозначно определить нельзя." if ru
                      else "Cannot determine a unique router address.")

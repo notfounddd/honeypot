@@ -32,26 +32,6 @@ jobs:
           for installer in deploy/*.sh deploy/monitoring/*.sh; do
             sh -n "$installer"
           done
-      - name: Check package selection and Grafana signing key
-        run: sh tests/packages.sh
-      - name: Verify standalone installation without service registration
-        if: matrix.python == '3.11'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y iputils-arping nftables
-          sudo sh deploy/setup.sh --standalone
-          sudo honeypot check
-          test ! -f /etc/systemd/system/honeypot.service
-          sudo timeout 3 honeypot-foreground || test "$?" = 124
-          test ! -e /run/honeypot/namespace
-      - name: Verify sensor-only installation with systemd
-        if: matrix.python == '3.11'
-        run: |
-          sudo sh deploy/setup.sh --sensor-only
-          sudo honeypot check
-          sudo honeypot doctor
-          sudo systemctl is-active honeypot
-          sudo systemctl stop honeypot
       - name: Verify virtual decoys in a disposable network
         if: matrix.python == '3.11'
         run: |

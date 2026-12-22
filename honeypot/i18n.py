@@ -4,7 +4,7 @@ DEFAULT_LANGUAGE = "en"
 
 _RU = {
     "Choose a network for all decoys": "Выберите сеть для всех ловушек",
-    "Local network of this host": "Локальная сеть этого хоста",
+    "Local network of this Ubuntu host": "Локальная сеть этой Ubuntu",
     "Another existing subnet (one /32 per decoy)": "Другая существующая подсеть (по /32 на ловушку)",
     "New dedicated decoy network (whole subnet)": "Новая выделенная сеть ловушек (вся подсеть)",
     "Keep current settings": "Оставить текущие настройки",

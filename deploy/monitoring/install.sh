@@ -29,10 +29,9 @@ cd "$(dirname "$0")"
 staging=$(mktemp -d)
 trap 'rm -rf -- "$staging"' EXIT
 
-hp_dir="$PWD"
-. "$hp_dir/packages.sh"
-hp_detect
-if [ "$hp_family" = preinstalled ]; then provision_only=true; fi
+installed() {
+    [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]
+}
 
 wait_ready() {
     url=$1
@@ -50,14 +49,14 @@ wait_ready() {
 if [ "$provision_only" = false ]; then
     loki_dropin=/etc/systemd/system/loki.service.d/honeypot-monitoring.conf
     grafana_dropin=/etc/systemd/system/grafana-server.service.d/honeypot-monitoring.conf
-    if { hp_installed loki && [ ! -f "$loki_dropin" ]; } ||
-       { hp_installed grafana && [ ! -f "$grafana_dropin" ]; }; then
+    if { installed loki && [ ! -f "$loki_dropin" ]; } ||
+       { installed grafana && [ ! -f "$grafana_dropin" ]; }; then
         echo "Grafana or Loki is already installed. Use --provision-only to keep its service configuration." >&2
         exit 1
     fi
 
-    hp_prepare
-    hp_monitor_deps
+    sh ./setup-grafana-apt.sh
+    DEBIAN_FRONTEND=noninteractive apt-get install -y openssl python3
 
     # Install loopback listeners and the initial password before package post-install scripts start services.
     install -d -m 0755 /etc/loki /etc/grafana "$(dirname "$loki_dropin")" "$(dirname "$grafana_dropin")"
@@ -70,16 +69,16 @@ if [ "$provision_only" = false ]; then
         (umask 077; printf 'GF_SECURITY_ADMIN_PASSWORD=%s\n' "$password" > "$admin_env")
     fi
     systemctl daemon-reload
-    hp_monitor_packages
+    DEBIAN_FRONTEND=noninteractive apt-get install -y grafana loki openssh-server
     /usr/bin/loki -config.file=/etc/loki/honeypot-monitoring.yaml -verify-config=true
     systemctl daemon-reload
-    systemctl enable --now "$hp_ssh_service"
+    systemctl enable --now ssh
     systemctl enable loki grafana-server
     systemctl restart loki
     wait_ready http://127.0.0.1:3100/ready
 fi
 
-"$hp_python" provision.py "$staging" --datasource-uid "${existing_uid:-qeeqbox-loki}" >/dev/null
+python3 provision.py "$staging" --datasource-uid "${existing_uid:-qeeqbox-loki}" >/dev/null
 
 dashboard=/var/lib/grafana/dashboards/honeypot/main.json
 provider=/etc/grafana/provisioning/dashboards/honeypot.yaml
@@ -93,7 +92,7 @@ old_datasource=/etc/grafana/provisioning/datasources/honeypot-lab.yaml
 # Previous releases wrote JSON (valid YAML) into provisioning files.
 # Check identifiers before replacing any existing files.
 check_owned() {
-    "$hp_python" - "$1" "$2" "$3" <<'PY'
+    python3 - "$1" "$2" "$3" <<'PY'
 import json, sys
 from pathlib import Path
 kind, filename, name = sys.argv[1:]
@@ -208,7 +207,7 @@ fi
 if [ -e "$old_dashboard" ]; then
     # Leave the old provider active for one restart with deletion enabled.
     # This removes the missing provisioned dashboard from Grafana's database.
-    "$hp_python" - "$old_provider" <<'PY'
+    python3 - "$old_provider" <<'PY'
 import json, sys
 from pathlib import Path
 provider = {"name": "honeypot-lab", "folder": "Honeypots", "type": "file",

@@ -161,9 +161,6 @@ def inspect(path: Path):
     checks.append(_service("honeypot"))
     if config.get("network_mode") in ("ipvlan", "macvlan"):
         checks.extend(virtual_check(host, config["network_mode"]) for host in config["hosts"])
-    if path == Path("/etc/honeypot/config.json") and path.with_name("sensor-only").exists():
-        checks.append(_check("monitoring", "skipped", "Sensor-only installation. Events go to journald.", required=False))
-        return checks
     checks.append(_service("alloy"))
     if settings:
         checks.append(_service("honeypot-tunnel"))

@@ -89,7 +89,6 @@ def apply_delivery(config):
     with DELIVERY_LOCK.open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         _apply_delivery(config)
-        Path("/etc/honeypot/sensor-only").unlink(missing_ok=True)
 
 
 def _apply_delivery(config):
