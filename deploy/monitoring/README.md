@@ -4,7 +4,7 @@
 
 ## Краткое описание
 
-Комплект v0.10.0 устанавливает Grafana, Loki и OpenSSH Server на Ubuntu. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
+Комплект из `main` для APT и DNF устанавливает Grafana, Loki и OpenSSH Server на Linux. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
 
 ## Установка на одну машину
 
@@ -16,21 +16,20 @@ sudo sh deploy/setup.sh --local
 
 ## Установка на разные машины
 
-На Ubuntu B распакуй архив мониторинга и установи службы
+На Linux B скопируй папку `deploy/monitoring` целиком. Требуется systemd. Для доверенного системного зеркала используй `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh`.
 
 ```bash
-tar -xzf honeypot-monitoring-v0.10.0.tar.gz
-cd honeypot-monitoring
+cd monitoring
 sudo sh install.sh
 ```
 
-На Ubuntu A распакуй исходный код и выполни `sudo sh deploy/setup.sh --remote`. Введи адрес B, существующего SSH-пользователя и порт. На доверенной консоли B под этим пользователем из каталога `honeypot-monitoring` выполни точную команду `python3 ./authorize-sensor.py ...`, напечатанную мастером. Вставь выведенную строку `known_hosts` в мастер на A. Systemd поддерживает туннель после перезагрузки и обрыва связи.
+На Linux A распакуй исходный код и выполни `sudo sh deploy/setup.sh --remote`. Введи адрес B, существующего SSH-пользователя и порт. На доверенной консоли B под этим пользователем из каталога `monitoring` выполни точную команду `python3 ./authorize-sensor.py ...`, напечатанную мастером. Вставь выведенную строку `known_hosts` в мастер на A. Systemd поддерживает туннель после перезагрузки и обрыва связи.
 
 Для уже работающих Grafana и Loki выполни `sudo sh install.sh --provision-only` из каталога комплекта. При другом UID источника Loki передай его после `--provision-only`.
 
 ## Запуск
 
-На A запусти `sudo honeypot tui` и выбери сеть. В локальной сети по умолчанию используется IPVLAN L2. MACVLAN доступен через **Дополнительные настройки**. Для маршрутизируемых ловушек повторно выведи команды через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/v0.10.0/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
+На A запусти `sudo honeypot tui` и выбери сеть. В локальной сети по умолчанию используется IPVLAN L2. MACVLAN доступен через **Дополнительные настройки**. Для маршрутизируемых ловушек повторно выведи команды через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/main/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
@@ -46,7 +45,7 @@ Alloy отправляет события датчика в Loki напряму�
 
 ## Brief description
 
-The v0.10.0 kit installs Grafana, Loki and OpenSSH Server on Ubuntu. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
+The APT and DNF kit from `main` installs Grafana, Loki and OpenSSH Server on Linux. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
 
 ## Installation on one machine
 
@@ -58,21 +57,20 @@ sudo sh deploy/setup.sh --local
 
 ## Installation on separate machines
 
-On Ubuntu B, extract the monitoring archive and install the services
+Copy the entire `deploy/monitoring` directory to Linux B with systemd. For a trusted system mirror use `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh`.
 
 ```bash
-tar -xzf honeypot-monitoring-v0.10.0.tar.gz
-cd honeypot-monitoring
+cd monitoring
 sudo sh install.sh
 ```
 
-On Ubuntu A, extract the source and run `sudo sh deploy/setup.sh --remote`. Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `honeypot-monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd keeps the tunnel running after reboot and reconnects after a break.
+On Linux A, extract the source and run `sudo sh deploy/setup.sh --remote`. Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd keeps the tunnel running after reboot and reconnects after a break.
 
 For an existing Grafana and Loki installation, run `sudo sh install.sh --provision-only` from the kit directory. Pass a different Loki data source UID after `--provision-only` if needed.
 
 ## Launch
 
-On A, run `sudo honeypot tui` and select a network. Local networks default to IPVLAN L2. Select MACVLAN under **Advanced settings** if needed. For routed decoys, use `sudo honeypot routes` to print the commands again. See the [main guide](https://github.com/notfounddd/honeypot/blob/v0.10.0/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
+On A, run `sudo honeypot tui` and select a network. Local networks default to IPVLAN L2. Select MACVLAN under **Advanced settings** if needed. For routed decoys, use `sudo honeypot routes` to print the commands again. See the [main guide](https://github.com/notfounddd/honeypot/blob/main/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP

@@ -3,6 +3,7 @@ name: Test
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,3 +63,30 @@ jobs:
           cp -r honeypot tests deploy/default.json "$work/"
           cd "$work"
           sudo unshare --mount --net --propagation private sh tests/virtual-linux.sh
+
+  distribution-packages:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['kalilinux/kali-rolling', 'fedora:latest']
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Verify repository and distribution packages in an isolated container
+        run: |
+          docker run --rm -v "$PWD/deploy/monitoring:/kit:ro" "${{ matrix.image }}" sh -ec '
+            hp_dir=/kit
+            . /kit/packages.sh
+            hp_detect_packages
+            hp_prepare
+            hp_sensor_base
+            "$hp_python" -c "import curses, venv, sys; assert sys.version_info >= (3, 11)"
+            for tool in ip arping nft setpriv; do command -v "$tool"; done
+            case "$hp_family" in
+              apt) apt-get -s install grafana loki alloy ;;
+              dnf) dnf -y --downloadonly install grafana loki alloy ;;
+            esac'
