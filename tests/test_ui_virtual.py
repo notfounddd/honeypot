@@ -88,3 +88,25 @@ class VirtualInterfaceTests(unittest.TestCase):
                 self.assertEqual(result["network_mode"], mode)
                 self.assertEqual(result["interface"], "eth1")
                 self.assertTrue(result["resolve_hostname"])
+
+    def test_select_network_for_decoy(self):
+        from honeypot.tui import grouped_host_form
+        from test_network_groups import sample
+        config = sample()
+        ui = SimpleNamespace(menu=Mock(return_value=1))
+        with patch("honeypot.tui.host_form", return_value={"ip": "192.168.50.51"}):
+            host, group = grouped_host_form(ui, config)
+        self.assertEqual(host["network_id"], "b" * 16)
+        self.assertEqual(group["network_name"], "Servers")
+
+    def test_network_menu_preserves_legacy_decoys(self):
+        from honeypot.tui import manage_networks
+        from test_network_groups import sample
+        from honeypot.networks import groups
+        legacy = groups(sample())[1]
+        legacy.pop("network_id")
+        legacy.pop("network_name")
+        ui = SimpleNamespace(menu=Mock(side_effect=[2]))
+        result = manage_networks(ui, legacy)
+        self.assertEqual(result["network_mode"], "multi")
+        self.assertEqual(result["hosts"][0]["ip"], "192.168.50.50")

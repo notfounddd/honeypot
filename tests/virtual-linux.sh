@@ -56,6 +56,30 @@ PY
     test ! -e /run/netns/hpv-c0000203
 done
 
+# Local L2 and routed decoys must run together on the same sensor.
+cat > test-multi.json <<'EOF'
+{"network_mode":"multi","resolve_hostname":false,"networks":[
+ {"id":"aaaaaaaaaaaaaaaa","name":"LAN","network_mode":"ipvlan","interface":"lab0"},
+ {"id":"bbbbbbbbbbbbbbbb","name":"Servers","network_mode":"routed","interface":"lab0","pool":"192.168.50.0/24","route_scope":"subnet"}],
+ "hosts":[
+ {"network_id":"aaaaaaaaaaaaaaaa","ip":"192.0.2.2","hostname":"first","os":"linux","services":[{"protocol":"http","port":80,"version":"test"}]},
+ {"network_id":"bbbbbbbbbbbbbbbb","ip":"192.168.50.50","hostname":"second","os":"linux","services":[{"protocol":"http","port":80,"version":"test"}]}]}
+EOF
+python3 -m honeypot --config test-multi.json network-up
+ip -n client route add 192.168.50.0/24 via 192.0.2.1
+python3 -m honeypot --config test-multi.json --service-user nobody run > multi-events &
+pid=$!
+for address in 192.0.2.2 192.168.50.50; do
+    ip netns exec client curl --noproxy '*' -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 "http://$address/"
+done
+grep -q '"network_name":"LAN"' multi-events
+grep -q '"network_name":"Servers"' multi-events
+python3 -m honeypot --config test-multi.json routes | grep -F 'gateway=192.0.2.1'
+kill "$pid"
+wait "$pid"
+python3 -m honeypot network-down
+ip -n client route del 192.168.50.0/24 via 192.0.2.1
+
 # The existing client namespace acts as the upstream router for a second LAN.
 ip netns add workstation
 ip -n client link add inside type veth peer name eth0 netns workstation

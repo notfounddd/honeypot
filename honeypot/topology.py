@@ -121,19 +121,32 @@ def _lan_rules(config, table):
 
 
 def lan_up(config):
+    lan_up_groups([config])
+
+
+def lan_up_groups(configs):
     if not shutil.which("nft"):
         raise FileNotFoundError("Install the nftables package before enabling Honeypot LAN mode")
-    if config["network_mode"] == "routed":
-        routed_link(config)
-    else:
-        validate_lan(config)
+    for config in configs:
+        if config["network_mode"] == "routed":
+            routed_link(config)
+        else:
+            validate_lan(config)
+    hosts = [host for config in configs for host in config["hosts"]]
     token = secrets.token_hex(8)
     STATE.mkdir(mode=0o700, exist_ok=True)
     with LAN_MARKER.open("x", encoding="ascii") as marker:
         marker.write(token + "\n")
     try:
-        _nft("-f", "-", rules=_lan_rules(config, f"hp_lan_{token}"))
-        for index, host in enumerate(config["hosts"]):
+        table = f"hp_lan_{token}"
+        rules = _lan_rules({"network_mode": "lan", "hosts": hosts}, table)
+        pools = [c["pool"] for c in configs if c["network_mode"] == "routed" and c.get("route_scope") == "subnet"]
+        if pools:
+            rules += f"add chain ip {table} transit {{ type filter hook forward priority -10; policy accept; }}\n"
+            for pool in pools:
+                rules += f"add rule ip {table} transit ip daddr {ipaddress.IPv4Network(pool)} drop\n"
+        _nft("-f", "-", rules=rules)
+        for index, host in enumerate(hosts):
             address = ipaddress.IPv4Address(host["ip"])
             temporary = f"hpt{token[:10]}{index:02x}"
             name = f"hp-{address.packed.hex()}"
@@ -166,6 +179,20 @@ def lan_down():
 def network_up(config):
     network_down()
     if not config["hosts"]:
+        return
+    if config["network_mode"] == "multi":
+        from . import networks, virtual
+        groups = [g for g in networks.groups(config) if g["hosts"]]
+        try:
+            for group in groups:
+                if group["network_mode"] in virtual.MODES:
+                    virtual.up(group, append=True)
+            lan_groups = [g for g in groups if g["network_mode"] in ("lan", "routed")]
+            if lan_groups:
+                lan_up_groups(lan_groups)
+        except BaseException:
+            network_down()
+            raise
         return
     if config["network_mode"] in ("ipvlan", "macvlan"):
         from . import virtual

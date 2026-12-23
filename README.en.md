@@ -51,7 +51,13 @@ sudo honeypot tui
 
 Use the arrow keys to navigate, Enter to select and Esc to go back. Ctrl-U clears a field. To switch language, select Language: English, then Русский (RU).
 
-Start by selecting a network in the TUI wizard. **Network settings** offers these scenarios.
+For multiple networks, open **Manage networks**. The first transition preserves an existing local or routed network. Add the other networks, then select a network for each decoy under **Add honeypot**. Editing a decoy lets you move it to another network with a suitable IP. A network with decoys cannot be removed.
+
+For Ubuntu `192.168.10.100/24`, create a LAN network using IPVLAN L2 on the Ubuntu interface and a Servers network using whole-subnet routing with CIDR `192.168.50.0/24` on the same interface. Add `192.168.10.101` and `192.168.50.50` to their respective networks. After **Save and restart decoys**, add the MikroTik route `/ip route add dst-address=192.168.50.0/24 gateway=192.168.10.100`. Run `sudo honeypot routes` to print routes for all routed networks. Check the return path and firewall rules. LAN addresses must be free and excluded from dynamic DHCP.
+
+Existing isolated-namespace configurations with decoys remain supported in legacy mode. To switch them to multiple networks, reconfigure their decoys in supported networks. Linux may reject a mix of IPVLAN and MACVLAN on the same parent interface.
+
+For a single network, **Network settings** offers these scenarios.
 
 1. **Local network** — select the sensor interface and free addresses in its subnet. The wizard goes straight to interface selection and uses IPVLAN L2 with a shared MAC address. Clients in that segment need no additional route.
 2. **Another existing subnet** — enter decoy addresses in the intended subnet. Individual addresses use `/32` routes. Confirm the addresses are reserved for decoys and unused.
@@ -62,6 +68,8 @@ For a separate MAC per decoy, choose **Advanced settings → MACVLAN: individual
 A fresh install from `main` starts with zero decoys. The service waits without creating decoy interfaces or opening emulated ports. Select a network, then **Add honeypot** and **Save and restart decoys**. Upgrading preserves existing decoys.
 
 After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Linux. It prints MikroTik and Linux examples using a candidate sensor address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to the sensor. The system does not change the router configuration.
+
+After upgrading, run `sudo sh deploy/install.sh` and `sudo honeypot collector-apply` on the sensor to send network names to Loki. On the monitoring machine, update the dashboard with `sudo sh deploy/monitoring/install.sh --provision-only` from the repository root. For separate installations, copy `deploy/monitoring` to the monitoring machine and run `sudo sh install.sh --provision-only` inside it.
 
 ### Virtual interfaces
 

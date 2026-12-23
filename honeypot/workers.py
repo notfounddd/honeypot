@@ -83,3 +83,76 @@ async def supervise(config, path, user):
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(*(child.wait() for child in children))
+
+
+async def supervise_networks(config, path, user):
+    """Supervise isolated L2 decoys and one host-namespace worker per routed/LAN group."""
+    import pwd
+    from . import networks
+    from .runtime import EventSink
+
+    account = pwd.getpwnam(user)
+    if not account.pw_uid:
+        raise ValueError("Use a non-root service account")
+    sink = EventSink(config.get("resolve_hostname", True))
+    children, tasks = [], []
+    stop = asyncio.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+    caps = "-all,+net_raw,+net_bind_service"
+
+    async def forward(proc, allowed, metadata):
+        async for line in proc.stdout:
+            event = json.loads(line)
+            if event.get("dest_ip") not in allowed or event.get("honeypot_event") != 1:
+                raise RuntimeError("Invalid network worker event")
+            await sink.queue.put({**event, **metadata})
+        raise RuntimeError("Network worker exited")
+
+    async def launch(command, hosts, metadata):
+        proc = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.PIPE)
+        children.append(proc)
+        tasks.append(asyncio.create_task(forward(proc, {h["ip"] for h in hosts}, metadata)))
+
+    drop = ["setpriv", "--reuid", str(account.pw_uid), "--regid", str(account.pw_gid),
+            "--clear-groups", "--no-new-privs", f"--bounding-set={caps}",
+            f"--inh-caps={caps}", f"--ambient-caps={caps}"]
+    cli = [sys.executable, "-u", "-m", "honeypot", "--config", str(path)]
+    try:
+        for group in networks.groups(config):
+            hosts = group["hosts"]
+            if not hosts:
+                continue
+            metadata = dict(network_id=group["network_id"], network_name=group["network_name"],
+                            network_mode=group["network_mode"], ingress_interface=group["interface"])
+            if group["network_mode"] in virtual.MODES:
+                for host in hosts:
+                    ns = virtual.verified_namespace(host)
+                    mac = virtual._json("-n", ns, "link", "show", virtual.DEVICE)[0]["address"]
+                    await launch(["ip", "netns", "exec", ns, *drop, *cli,
+                                  "--decoy-ip", host["ip"], "_run-in-namespace"],
+                                 [host], {**metadata, "decoy_mac": mac,
+                                          "network_segment": virtual.inspect_link(group["interface"])["network"]})
+            else:
+                await launch([*drop, *cli, "--network-id", group["network_id"], "_run-group"], hosts, metadata)
+        os.setgroups([])
+        os.setgid(account.pw_gid)
+        os.setuid(account.pw_uid)
+        tasks.extend(asyncio.create_task(sink.write()) for _ in range(4))
+        tasks.append(asyncio.create_task(stop.wait()))
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if not stop.is_set():
+            for task in done:
+                task.result()
+            raise RuntimeError("Network supervision ended")
+    finally:
+        for child in children:
+            if child.returncode is None:
+                try:
+                    child.terminate()
+                except ProcessLookupError:
+                    pass
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*(child.wait() for child in children))

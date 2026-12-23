@@ -161,6 +161,11 @@ def inspect(path: Path):
     checks.append(_service("honeypot"))
     if config.get("network_mode") in ("ipvlan", "macvlan"):
         checks.extend(virtual_check(host, config["network_mode"]) for host in config["hosts"])
+    if config.get("network_mode") == "multi":
+        from .networks import groups
+        for group in groups(config):
+            if group["network_mode"] in ("ipvlan", "macvlan"):
+                checks.extend(virtual_check(host, group["network_mode"]) for host in group["hosts"])
     checks.append(_service("alloy"))
     if settings:
         checks.append(_service("honeypot-tunnel"))

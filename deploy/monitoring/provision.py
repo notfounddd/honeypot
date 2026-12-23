@@ -27,10 +27,10 @@ def _inventory_query() -> str:
     heartbeats = (
         '{job="honeypot", honeypot_event="1", protocol="inventory"} '
         '| json inv_sensor="sensor_id", inv_ip="dest_ip", inv_name="honeypot", '
-        'inv_os="host_os", inv_services="services", inv_ts="inventory_ts" '
+        'inv_os="host_os", inv_services="services", inv_network="network_name", inv_ts="inventory_ts" '
         '| unwrap inv_ts | __error__="" [2m]'
     )
-    metadata = "sensor_host, inv_sensor, inv_ip, inv_name, inv_os, inv_services"
+    metadata = "sensor_host, inv_sensor, inv_ip, inv_name, inv_os, inv_services, inv_network"
     return (f"topk by (inv_sensor, inv_ip) (1, "
             f"max by ({metadata}) (max_over_time({heartbeats})))")
 
@@ -68,9 +68,9 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
                 {"id": "labelsToFields", "options": {"mode": "columns"}},
                 {"id": "organize", "options": {
                     "excludeByName": {"Time": True, "Value": True, "inv_sensor": True},
-                    "indexByName": {"inv_name": 0, "inv_ip": 1, "inv_os": 2, "inv_services": 3, "sensor_host": 4},
+                    "indexByName": {"inv_name": 0, "inv_ip": 1, "inv_network": 2, "inv_os": 3, "inv_services": 4, "sensor_host": 5},
                     "renameByName": {"inv_name": "Имя", "inv_ip": "IP-адрес", "inv_os": "ОС",
-                                     "inv_services": "Сервисы", "sensor_host": "Датчик"},
+                                     "inv_services": "Сервисы", "inv_network": "Сеть", "sensor_host": "Датчик"},
                 }},
             ],
         },

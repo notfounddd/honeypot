@@ -95,6 +95,9 @@ def validate(config):
     if config.get("language", "en") not in ("en", "ru"):
         raise ValueError("language must be en or ru")
     mode = config.get("network_mode")
+    if mode == "multi":
+        from .networks import validate_multi
+        return validate_multi(config, validate)
     if mode not in {"isolated", "existing", "managed", "lan", "routed", "ipvlan", "macvlan"}:
         raise ValueError("network_mode must be ipvlan, macvlan, lan, routed, isolated, existing or managed")
     if not isinstance(config.get("resolve_hostname", True), bool):

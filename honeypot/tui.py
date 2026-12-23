@@ -202,14 +202,21 @@ def interface_menu(ui, config, path):
             action = ui.menu(record["name"], ["Remove interface", "Back"])
             if action == 0 and ui.menu("Remove this interface immediately?", ["Back", "Remove"]) == 1:
                 used = {config.get("interface", "")}
+                if config["network_mode"] == "multi":
+                    used.update(n["interface"] for n in config["networks"])
                 if path.exists():
-                    used.add(load(path).get("interface", ""))
+                    saved = load(path)
+                    used.add(saved.get("interface", ""))
+                    if saved["network_mode"] == "multi":
+                        used.update(n["interface"] for n in saved["networks"])
                 if record["name"] in used:
                     raise ValueError("Interface is in use by a decoy network")
                 interfaces.remove(record["name"])
 
 
 def choose_network(ui, config, path=DEFAULT_PATH):
+    if config["network_mode"] == "multi":
+        return manage_networks(ui, config)
     current = translate(ui.language, config["network_mode"])
     choice = ui.menu("Choose a network for all decoys", [
         "Local network of this host",
@@ -218,6 +225,7 @@ def choose_network(ui, config, path=DEFAULT_PATH):
         f"{translate(ui.language, 'Keep current settings')} ({current})",
         "Advanced settings",
         "Virtual interfaces",
+        "Manage multiple networks",
     ])
     if choice == 3:
         return config
@@ -226,6 +234,8 @@ def choose_network(ui, config, path=DEFAULT_PATH):
     if choice == 5:
         interface_menu(ui, config, path)
         return config
+    if choice == 6:
+        return manage_networks(ui, config)
     updated = dict(config)
     updated.pop("route_scope", None)
     if choice == 0:
@@ -250,6 +260,74 @@ def choose_network(ui, config, path=DEFAULT_PATH):
             updated["hosts"] = []
     updated["resolve_hostname"] = ui.menu("Resolve source hostname using system DNS?", ["Yes", "No"]) == 0
     return updated
+
+
+def network_form(ui, current=None):
+    from . import networks
+    current = current or {}
+    name = ui.field("Network name", current.get("name", ""))
+    modes = ["ipvlan", "macvlan", "routed", "routed", "lan"]
+    labels = ["IPVLAN L2: local network", "MACVLAN: local network",
+              "Routed network: individual addresses", "Routed network: whole subnet",
+              "LAN: virtual interface for each honeypot"]
+    default = 3 if current.get("network_mode") == "routed" and current.get("route_scope") == "subnet" else (
+        2 if current.get("network_mode") == "routed" else 1 if current.get("network_mode") == "macvlan"
+        else 4 if current.get("network_mode") == "lan" else 0)
+    order = [default, *(i for i in range(len(labels)) if i != default)]
+    choice = order[ui.menu("Network type", [labels[i] for i in order])]
+    result = {"id": current.get("id") or networks.new_id(), "name": name, "network_mode": modes[choice],
+              "interface": virtual_interface(ui, current.get("interface", ""))}
+    if modes[choice] == "routed":
+        result["route_scope"] = "subnet" if choice == 3 else "hosts"
+        result["pool"] = ui.field("Destination subnet (CIDR)", current.get("pool", "192.168.50.0/24"))
+        pool_addresses(result["pool"])
+    return result
+
+
+def manage_networks(ui, config):
+    from . import networks
+    updated = networks.migrate(config)
+    while True:
+        records = updated["networks"]
+        labels = [f"{n['name']}  {n['network_mode']}  {n.get('pool', n['interface'])}" for n in records]
+        try:
+            choice = ui.menu("Manage networks", ["Add network", *labels, "Back"])
+            if choice == len(records) + 1:
+                return updated
+            if choice == 0:
+                record = network_form(ui)
+                updated = validate({**updated, "networks": [*records, record]})
+            else:
+                index = choice - 1
+                action = ui.menu(records[index]["name"], ["Edit", "Remove", "Back"])
+                if action == 0:
+                    replacement = network_form(ui, records[index])
+                    candidate = records.copy()
+                    candidate[index] = replacement
+                    updated = validate({**updated, "networks": candidate})
+                elif action == 1:
+                    if any(h["network_id"] == records[index]["id"] for h in updated["hosts"]):
+                        raise ValueError("Remove or move this network's decoys first")
+                    updated = validate({**updated, "networks": records[:index] + records[index + 1:]})
+        except Cancel:
+            return updated
+        except (ValueError, KeyError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            ui.menu(str(exc), ["Back"])
+
+
+def select_network(ui, config, current=None):
+    records = config["networks"]
+    if not records:
+        raise ValueError("Add a network before creating a decoy")
+    ordered = sorted(records, key=lambda n: n["id"] != current)
+    return ordered[ui.menu("Select network for this decoy", [n["name"] for n in ordered])]["id"]
+
+
+def grouped_host_form(ui, config, current=None):
+    from .networks import groups
+    ident = select_network(ui, config, (current or {}).get("network_id"))
+    group = next(g for g in groups(config) if g["network_id"] == ident)
+    return {**host_form(ui, group, current), "network_id": ident}, group
 
 
 def edit_network(ui, config):
@@ -372,22 +450,30 @@ def edit(path):
                 "SSH tunnel", language_label,
                 "Save and exit", "Save and restart decoys", "Save and apply Loki delivery", "Exit",
             ]
-            options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  ({len(host['services'])} {translate(ui.language, 'services')})"
+            network_names = {n["id"]: n["name"] for n in config.get("networks", [])}
+            options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  "
+                           f"({len(host['services'])} {translate(ui.language, 'services')})"
+                           + (f"  [{network_names[host['network_id']]}]" if network_names else "")
                            for host in config["hosts"])
             options.append("Virtual interfaces")
+            options.append("Manage networks")
             try:
                 title = f"Honeypot  |  {translate(ui.language, config['network_mode'])}  |  {message}"
-                if first:
+                if first and config["network_mode"] != "multi":
                     first = False
                     config = choose_network(ui, config, path)
                     continue
+                first = False
                 choice = ui.menu(title, options, main=True)
                 if choice == 0:
                     config = choose_network(ui, config, path)
                 elif choice == 1:
-                    host = host_form(ui, config)
+                    if config["network_mode"] == "multi":
+                        host, group = grouped_host_form(ui, config)
+                    else:
+                        host, group = host_form(ui, config), config
                     count = 1
-                    if config["network_mode"] in ("ipvlan", "macvlan"):
+                    if group["network_mode"] in ("ipvlan", "macvlan"):
                         count = int(ui.field("Number of consecutive reserved IPs including the first", 1))
                     batch = host_batch(host, count)
                     if count > 1 and ui.menu(f"{host['ip']} - {batch[-1]['ip']} ({count})",
@@ -408,6 +494,9 @@ def edit(path):
                     config = {**config, "language": selected}
                     ui.language = selected
                 elif choice in (5, 6, 7):
+                    if config["network_mode"] == "multi":
+                        from .networks import validate_parents
+                        validate_parents(config)
                     if config["hosts"] and config["network_mode"] in ("ipvlan", "macvlan"):
                         from .virtual import validate_link
                         validate_link(config)
@@ -423,21 +512,27 @@ def edit(path):
                         from .topology import route_guide
                         validate(config)
                         route_guide(config, replacing_isolated=True)
+                    validate(config)
                     save(path, config)
                     return choice
                 elif choice == 8:
                     return choice
                 elif choice == 9 + len(config["hosts"]):
                     interface_menu(ui, config, path)
+                elif choice == 10 + len(config["hosts"]):
+                    config = manage_networks(ui, config)
                 else:
                     index = choice - 9
                     action = ui.menu("Honeypot", ["Edit", "Remove", "Back"])
                     if action == 0:
                         hosts = config["hosts"].copy()
-                        hosts[index] = host_form(ui, config, hosts[index])
-                        # Allow a pool change to be edited one host at a time.
-                        validate({**config, "hosts": [hosts[index]]})
-                        config = {**config, "hosts": hosts}
+                        if config["network_mode"] == "multi":
+                            hosts[index], _ = grouped_host_form(ui, config, hosts[index])
+                            config = validate({**config, "hosts": hosts})
+                        else:
+                            hosts[index] = host_form(ui, config, hosts[index])
+                            validate({**config, "hosts": [hosts[index]]})
+                            config = {**config, "hosts": hosts}
                     elif action == 1:
                         del config["hosts"][index]
                 message = ""
@@ -456,3 +551,12 @@ def edit(path):
     if choice in (5, 6, 7) and config["hosts"] and config["network_mode"] == "routed":
         from .topology import route_guide
         print(route_guide(config, replacing_isolated=True))
+    if choice in (5, 6, 7) and config["hosts"] and config["network_mode"] == "multi":
+        from .networks import groups
+        from .topology import route_guide
+        for group in groups(config):
+            if group["network_mode"] == "routed" and group["hosts"]:
+                try:
+                    print(f"\n{group['network_name']}\n{route_guide(group, replacing_isolated=True)}")
+                except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                    print(f"{group['network_name']}: {exc}. Run sudo honeypot routes after restarting.")

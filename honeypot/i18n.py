@@ -3,6 +3,17 @@
 DEFAULT_LANGUAGE = "en"
 
 _RU = {
+    "multi": "несколько сетей",
+    "Manage multiple networks": "Настроить несколько сетей",
+    "Manage networks": "Управление сетями",
+    "Add network": "Добавить сеть",
+    "Network name": "Название сети",
+    "Network type": "Тип сети",
+    "IPVLAN L2: local network": "IPVLAN L2: локальная сеть",
+    "MACVLAN: local network": "MACVLAN: локальная сеть",
+    "Routed network: individual addresses": "Маршрутизация отдельных адресов",
+    "Routed network: whole subnet": "Маршрутизация всей подсети",
+    "Select network for this decoy": "Выберите сеть для ловушки",
     "Virtual interfaces": "Виртуальные интерфейсы",
     "Create virtual interface": "Создать виртуальный интерфейс",
     "Virtual interface type": "Тип виртуального интерфейса",

@@ -119,7 +119,7 @@ def _rules(host):
 """
 
 
-def up(config):
+def up(config, *, append=False):
     info = validate_link(config)
     interface = config["interface"]
     if not shutil_which("arping"):
@@ -130,7 +130,7 @@ def up(config):
         if result.returncode:
             raise RuntimeError(f"ARP duplicate check failed for {host['ip']}: {result.stderr.strip() or result.stdout.strip()}")
     records = _manifest()
-    if records:
+    if records and not append:
         raise RuntimeError("Virtual network resources already exist; run network-down first")
     try:
         for host in config["hosts"]:

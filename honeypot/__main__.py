@@ -16,8 +16,9 @@ def main():
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
     parser.add_argument("command", choices=["routes", "dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
                                            "tunnel-run", "setup-local", "setup-remote", "doctor",
-                                           "run", "network-up", "network-down", "interfaces-up", "_run-in-namespace"])
+                                           "run", "network-up", "network-down", "interfaces-up", "_run-in-namespace", "_run-group"])
     parser.add_argument("--decoy-ip", help=argparse.SUPPRESS)
+    parser.add_argument("--network-id", help="Select a network for DHCP configuration", default=None)
     args = parser.parse_args()
     if args.json and args.command != "doctor":
         parser.error("--json applies only to doctor")
@@ -52,6 +53,44 @@ def main():
             configure(args.config, remote=args.command == "setup-remote")
             return 0
         config = load(args.config)
+        if config["network_mode"] == "multi":
+            from . import networks
+            groups = networks.groups(config)
+            if args.command == "_run-group":
+                group = next(g for g in groups if g["network_id"] == args.network_id)
+                if group["network_mode"] not in ("lan", "routed") or os.geteuid() == 0:
+                    raise ValueError("Expected an unprivileged LAN worker")
+                from .runtime import run
+                asyncio.run(run({**group, "network_mode": "lan", "_virtual": True, "resolve_hostname": False}))
+                return 0
+            if args.command == "_run-in-namespace":
+                from .workers import worker_config
+                from .virtual import MODES
+                group = next(g for g in groups if any(h["ip"] == args.decoy_ip for h in g["hosts"]))
+                if group["network_mode"] not in MODES:
+                    raise ValueError("Expected a virtual network decoy")
+                from .runtime import run
+                asyncio.run(run(worker_config(group, args.decoy_ip)))
+                return 0
+            if args.command == "routes":
+                from .topology import route_guide
+                for group in groups:
+                    if group["network_mode"] == "routed" and group["hosts"]:
+                        print(f"\n{group['network_name']}\n{route_guide(group, replacing_isolated=True)}")
+                return 0
+            if args.command == "dhcp-config":
+                from .topology import dhcp_config
+                routed = [g for g in groups if g["network_mode"] == "routed" and g["hosts"]
+                          and (not args.network_id or g["network_id"] == args.network_id)]
+                if len(routed) != 1:
+                    raise ValueError("Select one routed network with --network-id: " +
+                                     ", ".join(g["network_name"] + "=" + g["network_id"] for g in routed))
+                print(dhcp_config(routed[0]))
+                return 0
+            if args.command == "run" and config["hosts"]:
+                from .workers import supervise_networks
+                asyncio.run(supervise_networks(config, args.config.resolve(), args.service_user or "honeypot"))
+                return 0
         if args.command == "run" and not config["hosts"]:
             logging.info("No decoys configured. Use sudo honeypot tui to add one and restart.")
             if not args.service_user:
