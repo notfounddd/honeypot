@@ -1,0 +1,13 @@
+[Unit]
+Description=Honeypot managed virtual interfaces
+Wants=network-online.target
+After=network-online.target
+Before=honeypot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/honeypot/venv/bin/honeypot interfaces-up
+
+[Install]
+WantedBy=multi-user.target

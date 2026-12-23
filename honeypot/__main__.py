@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
     parser.add_argument("command", choices=["routes", "dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
                                            "tunnel-run", "setup-local", "setup-remote", "doctor",
-                                           "run", "network-up", "network-down", "_run-in-namespace"])
+                                           "run", "network-up", "network-down", "interfaces-up", "_run-in-namespace"])
     parser.add_argument("--decoy-ip", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.json and args.command != "doctor":
@@ -29,6 +29,10 @@ def main():
         if args.command == "tui":
             from .tui import edit
             edit(args.config)
+            return 0
+        if args.command == "interfaces-up":
+            from .interfaces import up
+            up()
             return 0
         if args.command == "network-down":
             from .topology import network_down

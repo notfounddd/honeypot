@@ -3,6 +3,17 @@
 DEFAULT_LANGUAGE = "en"
 
 _RU = {
+    "Virtual interfaces": "Виртуальные интерфейсы",
+    "Create virtual interface": "Создать виртуальный интерфейс",
+    "Virtual interface type": "Тип виртуального интерфейса",
+    "Interface name": "Имя интерфейса",
+    "Parent interface": "Родительский интерфейс",
+    "VLAN ID": "Номер VLAN",
+    "IPv4 address in CIDR notation (optional)": "IPv4 в формате CIDR (необязательно)",
+    "Create and persist this interface?": "Создать интерфейс и сохранить для перезагрузки?",
+    "Create": "Создать",
+    "Remove interface": "Удалить интерфейс",
+    "Remove this interface immediately?": "Удалить интерфейс сейчас?",
     "Choose a network for all decoys": "Выберите сеть для всех ловушек",
     "Local network of this host": "Локальная сеть этого хоста",
     "Another existing subnet (one /32 per decoy)": "Другая существующая подсеть (по /32 на ловушку)",

@@ -33,7 +33,7 @@ install -d -m 0755 "$build/honeypot"
 install -m 0644 honeypot/*.py "$build/honeypot/"
 install -m 0644 honeypot/alloy.alloy "$build/honeypot/"
 "$home/venv/bin/python" -m pip install --force-reinstall "$build"
-install -m 0644 deploy/honeypot.service deploy/honeypot-tunnel.service /etc/systemd/system/
+install -m 0644 deploy/honeypot.service deploy/honeypot-tunnel.service deploy/honeypot-interfaces.service /etc/systemd/system/
 ln -sfn "$home/venv/bin/honeypot" /usr/local/bin/honeypot
 systemctl daemon-reload
 sh deploy/migrate-installation.sh

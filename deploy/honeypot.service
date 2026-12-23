@@ -1,7 +1,7 @@
 [Unit]
 Description=Honeypot decoy hosts
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target honeypot-interfaces.service
+After=network-online.target honeypot-interfaces.service
 
 [Service]
 Type=exec

@@ -3,6 +3,7 @@
 set -eu
 mount -t tmpfs tmpfs /run
 ip link set lo up
+PYTHONPATH=. python3 tests/interfaces-linux.py
 # A new installation must stay idle with no decoy network or listeners.
 python3 -m honeypot --config default.json network-up
 python3 -m honeypot --config default.json --service-user nobody run &

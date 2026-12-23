@@ -172,7 +172,44 @@ def virtual_interface(ui, default):
     return interface
 
 
-def choose_network(ui, config):
+def interface_menu(ui, config, path):
+    from . import interfaces
+
+    while True:
+        records = interfaces.load()
+        labels = [f"{r['name']}  {r['kind']}  {r.get('address') or '—'}" for r in records]
+        choice = ui.menu("Virtual interfaces", ["Create virtual interface", *labels, "Back"])
+        if choice == len(records) + 1:
+            return
+        if choice == 0:
+            kind = interfaces.KINDS[ui.menu("Virtual interface type", list(interfaces.KINDS))]
+            name = ui.field("Interface name", "hpv0")
+            parent, vlan = "", 0
+            if kind != "dummy":
+                parents = [link["ifname"] for link in interfaces.links()
+                           if link.get("link_type") == "ether" and "UP" in link.get("flags", [])]
+                if not parents:
+                    raise ValueError("No active Ethernet parent interface")
+                parent = parents[ui.menu("Parent interface", sorted(parents))]
+            if kind == "vlan":
+                vlan = int(ui.field("VLAN ID", "100"))
+            address = ui.field("IPv4 address in CIDR notation (optional)", "")
+            if ui.menu("Create and persist this interface?", ["Back", "Create"]) == 1:
+                interfaces.create(kind, name, parent, vlan, address)
+                subprocess.run(["systemctl", "enable", "--now", "honeypot-interfaces.service"], check=True)
+        else:
+            record = records[choice - 1]
+            action = ui.menu(record["name"], ["Remove interface", "Back"])
+            if action == 0 and ui.menu("Remove this interface immediately?", ["Back", "Remove"]) == 1:
+                used = {config.get("interface", "")}
+                if path.exists():
+                    used.add(load(path).get("interface", ""))
+                if record["name"] in used:
+                    raise ValueError("Interface is in use by a decoy network")
+                interfaces.remove(record["name"])
+
+
+def choose_network(ui, config, path=DEFAULT_PATH):
     current = translate(ui.language, config["network_mode"])
     choice = ui.menu("Choose a network for all decoys", [
         "Local network of this host",
@@ -180,11 +217,15 @@ def choose_network(ui, config):
         "New dedicated decoy network (whole subnet)",
         f"{translate(ui.language, 'Keep current settings')} ({current})",
         "Advanced settings",
+        "Virtual interfaces",
     ])
     if choice == 3:
         return config
     if choice == 4:
         return edit_network(ui, config)
+    if choice == 5:
+        interface_menu(ui, config, path)
+        return config
     updated = dict(config)
     updated.pop("route_scope", None)
     if choice == 0:
@@ -333,15 +374,16 @@ def edit(path):
             ]
             options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  ({len(host['services'])} {translate(ui.language, 'services')})"
                            for host in config["hosts"])
+            options.append("Virtual interfaces")
             try:
                 title = f"Honeypot  |  {translate(ui.language, config['network_mode'])}  |  {message}"
                 if first:
                     first = False
-                    config = choose_network(ui, config)
+                    config = choose_network(ui, config, path)
                     continue
                 choice = ui.menu(title, options, main=True)
                 if choice == 0:
-                    config = choose_network(ui, config)
+                    config = choose_network(ui, config, path)
                 elif choice == 1:
                     host = host_form(ui, config)
                     count = 1
@@ -385,6 +427,8 @@ def edit(path):
                     return choice
                 elif choice == 8:
                     return choice
+                elif choice == 9 + len(config["hosts"]):
+                    interface_menu(ui, config, path)
                 else:
                     index = choice - 9
                     action = ui.menu("Honeypot", ["Edit", "Remove", "Back"])

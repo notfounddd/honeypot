@@ -63,6 +63,14 @@ A fresh install from `main` starts with zero decoys. The service waits without c
 
 After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Linux. It prints MikroTik and Linux examples using a candidate sensor address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to the sensor. The system does not change the router configuration.
 
+### Virtual interfaces
+
+Run `sudo honeypot tui` and open **Virtual interfaces** to create or remove managed links. Supported types are `dummy` (local), `vlan` (VLAN tag), `ipvlan` (L2) and `macvlan` (bridge). Select a parent Ethernet interface for the last three types. Optionally enter an IPv4 address with a prefix, such as `192.168.50.10/24`.
+
+Creation takes effect immediately. The `honeypot-interfaces` service restores links after reboot. To use a link as the decoy network parent, assign it one global IPv4 address. VLAN access depends on network configuration, and reachability of other subnets depends on routing. Check other applications before removing a link.
+
+When upgrading an older installation, run `sudo sh deploy/install.sh` after `git pull` to install the new files.
+
 ### Choosing a route
 
 For sensor `172.16.169.129` and decoy `192.168.50.50` in an existing subnet, the wizard suggests a host route. Verify that the router serves the clients and can reach the sensor directly. On MikroTik the command looks like this.
