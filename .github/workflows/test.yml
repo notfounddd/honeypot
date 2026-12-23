@@ -32,6 +32,7 @@ jobs:
           for installer in deploy/*.sh deploy/monitoring/*.sh; do
             sh -n "$installer"
           done
+          sh tests/package-sources.sh
       - name: Verify virtual decoys in a disposable network
         if: matrix.python == '3.11'
         run: |

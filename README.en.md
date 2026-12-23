@@ -20,7 +20,7 @@ The installer sets up Honeypot, Alloy, Grafana and Loki, configures local delive
 
 ### Linux package support
 
-The installer detects APT or DNF. Full installation requires systemd, Python 3.11+ and available Grafana, Loki and Alloy packages. If the external repository is blocked, configure a trusted mirror and run `sudo env HONEYPOT_SYSTEM_REPOS=1 sh deploy/setup.sh --local`. The bundled Grafana signing key is checked by SHA-256. Package availability depends on the distribution and architecture.
+The installer detects APT or DNF and automatically checks the primary and alternate official Grafana package endpoints. If access fails, it tries the next endpoint. Repository and package signatures are verified, and the bundled key is checked by SHA-256. Full installation requires systemd, Python 3.11+ and Grafana, Loki and Alloy packages. If both endpoints are unavailable, configure a trusted mirror and run `sudo env HONEYPOT_SYSTEM_REPOS=1 sh deploy/setup.sh --local`. Package availability depends on the distribution and architecture.
 
 ## Installation on separate machines
 

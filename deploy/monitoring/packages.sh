@@ -90,39 +90,7 @@ hp_prepare() {
     fi
     case "$hp_family" in
         apt) sh "$hp_dir/setup-grafana-apt.sh" ;;
-        dnf)
-            hp_key="$hp_dir/grafana.asc"
-            hp_expected=3d4029689bc7e4444ec00abafa07f21e9c812b41f1123ab5bbe6f8c3e3f7ff8c
-            hp_actual=$(sha256sum "$hp_key" | cut -d ' ' -f 1)
-            if [ "$hp_actual" != "$hp_expected" ]; then
-                echo 'Bundled Grafana signing key failed SHA-256 verification.' >&2
-                return 1
-            fi
-            hp_repo=/etc/yum.repos.d/honeypot-grafana.repo
-            hp_keyfile=/etc/pki/rpm-gpg/RPM-GPG-KEY-honeypot-grafana
-            hp_temp=$(mktemp)
-            cat > "$hp_temp" <<EOF
-# Managed by Honeypot
-[honeypot-grafana]
-name=Grafana
-baseurl=https://rpm.grafana.com
-repo_gpgcheck=1
-gpgcheck=1
-enabled=1
-gpgkey=file://$hp_keyfile
-sslverify=1
-EOF
-            if [ -e "$hp_repo" ] && ! cmp -s "$hp_temp" "$hp_repo"; then
-                rm -f -- "$hp_temp"
-                echo "Refusing to overwrite existing $hp_repo" >&2
-                return 1
-            fi
-            install -d -m 0755 /etc/yum.repos.d /etc/pki/rpm-gpg
-            install -m 0644 "$hp_key" "$hp_keyfile"
-            install -m 0644 "$hp_temp" "$hp_repo"
-            rm -f -- "$hp_temp"
-            rpm --import "$hp_keyfile"
-            ;;
+        dnf) sh "$hp_dir/setup-grafana-dnf.sh" ;;
         *) echo 'Call hp_detect first.' >&2; return 1 ;;
     esac
 }
