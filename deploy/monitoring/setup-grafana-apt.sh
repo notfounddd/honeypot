@@ -11,16 +11,23 @@ entry_for() {
     printf 'deb [signed-by=%s] %s stable main\n' "$key" "$1"
 }
 
-# Only replace a source previously written by Honeypot.
+# Only replace a recognized Grafana source.
 list=/etc/apt/sources.list.d/honeypot-grafana.list
 legacy=/etc/apt/sources.list.d/grafana.list
 primary=https://apt.grafana.com
 alternate=https://packages.grafana.com/oss/deb
+tuna=https://mirrors.tuna.tsinghua.edu.cn/grafana/apt
+nju=https://mirrors.nju.edu.cn/grafana/apt
+is_managed_entry() {
+    for candidate in "$primary" "$alternate" "$tuna" "$nju"; do
+        if [ "$1" = "$(entry_for "$candidate")" ]; then return 0; fi
+    done
+    return 1
+}
 is_legacy_source() {
     [ -f "$legacy" ] && [ ! -L "$legacy" ] || return 1
     value=$(cat "$legacy")
-    [ "$value" = "$(entry_for "$primary")" ] ||
-    [ "$value" = "$(entry_for "$alternate")" ] ||
+    is_managed_entry "$value" ||
     printf '%s\n' "$value" | grep -Eq '^deb \[signed-by=/etc/apt/keyrings/grafana\.(asc|gpg)\] https://apt\.grafana\.com stable main$'
 }
 if is_legacy_source; then
@@ -36,7 +43,7 @@ if [ -L "$list" ]; then
 fi
 if [ -e "$list" ]; then
     current=$(cat "$list")
-    if [ "$current" != "$(entry_for "$primary")" ] && [ "$current" != "$(entry_for "$alternate")" ] &&
+    if ! is_managed_entry "$current" &&
        ! { [ "$list" = "$legacy" ] && is_legacy_source; }; then
         echo "Refusing to replace unmanaged source $list" >&2
         exit 1
@@ -49,6 +56,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 selected=
 probe_apt() {
     apt-get -o APT::Update::Error-Mode=any \
+        -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false \
         -o Acquire::Retries=1 -o Acquire::https::Timeout=15 \
         -o Dir::Etc::sourcelist="$tmp/probe.list" -o Dir::Etc::sourceparts=- \
         -o Dir::State::lists="$tmp/lists" -o APT::Get::List-Cleanup=0 update || return 1
@@ -58,7 +66,7 @@ probe_apt() {
             -o Dir::Cache::srcpkgcache= madison "$package" | grep -q . || return 1
     done
 }
-for url in "$primary" "$alternate"; do
+for url in "$primary" "$alternate" "$tuna" "$nju"; do
     echo "Checking Grafana APT source: $url"
     mkdir -p "$tmp/lists"
     entry_for "$url" > "$tmp/probe.list"

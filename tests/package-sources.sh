@@ -20,6 +20,10 @@ for arg do
             source=${arg#*=}
             cat "$source" >> "$HP_TEST_LOG"
             [ "${HP_TEST_FAIL_ALL:-0}" != 1 ] || exit 1
+            if [ "${HP_TEST_MIRROR:-0}" = 1 ]; then
+                grep -q 'mirrors.tuna.tsinghua.edu.cn' "$source"
+                exit $?
+            fi
             grep -q 'packages.grafana.com' "$source"
             exit $?
             ;;
@@ -57,6 +61,8 @@ sh "$root/scripts/setup-grafana-apt.sh"
 grep -q 'packages.grafana.com/oss/deb' "$root/etc/apt/sources.list.d/honeypot-grafana.list"
 grep -q 'https://apt.grafana.com' "$HP_TEST_LOG"
 grep -q 'https://packages.grafana.com' "$HP_TEST_LOG"
+HP_TEST_MIRROR=1 sh "$root/scripts/setup-grafana-apt.sh"
+grep -q 'mirrors.tuna.tsinghua.edu.cn/grafana/apt' "$root/etc/apt/sources.list.d/honeypot-grafana.list"
 cp "$root/etc/apt/sources.list.d/honeypot-grafana.list" "$root/previous"
 if HP_TEST_FAIL_ALL=1 sh "$root/scripts/setup-grafana-apt.sh"; then
     echo 'APT unexpectedly succeeded with both sources unavailable' >&2

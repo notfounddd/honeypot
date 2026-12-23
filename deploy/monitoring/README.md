@@ -16,7 +16,7 @@ sudo sh deploy/setup.sh --local
 
 ## Установка на разные машины
 
-На Linux B скопируй папку `deploy/monitoring` целиком. Требуется systemd. Установщик автоматически пробует два официальных адреса Grafana с проверкой подписей. Если оба недоступны, для доверенного системного зеркала используй `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh`.
+На Linux B скопируй папку `deploy/monitoring` целиком. Требуется systemd. Установщик проверяет адреса Grafana с проверкой подписей. APT также пробует зеркала TUNA и NJU. Если источники недоступны, для доверенного системного зеркала используй `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh`.
 
 ```bash
 cd monitoring
@@ -57,7 +57,7 @@ sudo sh deploy/setup.sh --local
 
 ## Installation on separate machines
 
-Copy the entire `deploy/monitoring` directory to Linux B with systemd. The installer automatically tries two official Grafana endpoints with signature verification. If both are unavailable, use `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh` with a trusted system mirror.
+Copy the entire `deploy/monitoring` directory to Linux B with systemd. The installer checks Grafana sources with signature verification. APT also tries the TUNA and NJU mirrors. If all sources are unavailable, use `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh` with a trusted system mirror.
 
 ```bash
 cd monitoring
