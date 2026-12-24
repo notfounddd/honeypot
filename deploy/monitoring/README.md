@@ -4,7 +4,7 @@
 
 ## Краткое описание
 
-Комплект из `main` для APT и DNF устанавливает Grafana, Loki и OpenSSH Server на Linux. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
+Комплект из `main` для APT и DNF устанавливает Grafana, Loki и OpenSSH Server на Linux. Grafana слушает `127.0.0.1:3000`, Loki — `127.0.0.1:3100`. Дашборд Honeypot показывает события, ловушки и журнал. График «События по IP источника» группирует количество событий за каждый интервал по IP-адресу источника и учитывает выбранные датчики и период времени. Служебные записи инвентаризации и события без IP исключаются. Для внешних уведомлений настрой точку контакта и политику в Grafana Alerting.
 
 ## Установка на одну машину
 
@@ -45,7 +45,7 @@ Alloy отправляет события датчика в Loki напряму�
 
 ## Brief description
 
-The APT and DNF kit from version 1.0.0 installs Grafana, Loki and OpenSSH Server on Linux. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
+The APT and DNF kit from version 1.0.0 installs Grafana, Loki and OpenSSH Server on Linux. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. The source IP event chart groups event counts per time interval by source IP address and respects the selected sensors and time range. Inventory records and events without source IPs are excluded. Configure a contact point and notification policy in Grafana Alerting for external notifications.
 
 ## Installation on one machine
 

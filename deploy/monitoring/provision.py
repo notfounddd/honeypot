@@ -72,7 +72,7 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
             "type": "table",
             "title": "Активные honeypot",
             "datasource": datasource,
-            "gridPos": {"x": 0, "y": 9, "w": 24, "h": 8},
+            "gridPos": {"x": 0, "y": 18, "w": 24, "h": 8},
             "targets": [{"refId": "A", "expr": scoped(_inventory_query()), "queryType": "instant", "instant": True}],
             "transformations": [
                 {"id": "labelsToFields", "options": {"mode": "columns"}},
@@ -89,9 +89,22 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
             "type": "logs",
             "title": "События взаимодействия",
             "datasource": datasource,
-            "gridPos": {"x": 0, "y": 17, "w": 24, "h": 14},
+            "gridPos": {"x": 0, "y": 26, "w": 24, "h": 14},
             "options": {"showTime": True, "sortOrder": "Descending", "wrapLogMessage": True, "enableLogDetails": True},
             "targets": [{"refId": "A", "expr": selector}],
+        },
+        {
+            "id": 5,
+            "type": "timeseries",
+            "title": "События по IP источника",
+            "description": "Количество событий за интервал для каждого IP-адреса источника (Source IP).",
+            "datasource": datasource,
+            "gridPos": {"x": 0, "y": 9, "w": 24, "h": 9},
+            "fieldConfig": {"defaults": {"decimals": 0, "min": 0}, "overrides": []},
+            "options": {"legend": {"displayMode": "table", "placement": "right", "showLegend": True},
+                        "tooltip": {"mode": "multi", "sort": "desc"}},
+            "targets": [{"refId": "A", "expr": f'sum by (source_ip) (count_over_time({selector} | source_ip!="" [$__interval]))',
+                         "legendFormat": "{{source_ip}}", "queryType": "range"}],
         },
     ]
     sensor_variable = {
