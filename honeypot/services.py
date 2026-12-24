@@ -100,7 +100,11 @@ async def _http(reader, writer, host, service, emit):
 async def _ftp(reader, writer, host, service, emit):
     login = None
     version = service.get("version") or "vsFTPd 3.0.3"
-    await _write(writer, f"220 {host['hostname']} {version} ready\r\n".encode("ascii", "replace"))
+    if re.fullmatch(r"[0-9]+(?:[.][0-9]+)+", version):
+        version = (f"Microsoft FTP Service (Version {version})" if host.get("os") == "windows"
+                   else f"vsFTPd {version}")
+    greeting = f"({version})" if version.lower().startswith("vsftpd ") else version
+    await _write(writer, f"220 {greeting}\r\n".encode("ascii", "replace"))
     for _ in range(12):
         raw = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
         if len(raw) > _MAX_LINE:
@@ -130,17 +134,53 @@ async def _ftp(reader, writer, host, service, emit):
             await _write(writer, b"530 Please login with USER and PASS\r\n")
 
 
+async def _telnet_line(reader, writer):
+    """Read bounded NVT data, ignoring negotiations; never request client environment."""
+    data = bytearray()
+    state = "data"
+    command = None
+    for _ in range(_MAX_LINE):
+        value = (await reader.readexactly(1))[0]
+        if state == "data":
+            if value == 255:
+                state = "iac"
+            elif value == 10:
+                return bytes(data).removesuffix(b"\r")
+            else:
+                data.append(value)
+        elif state == "iac":
+            if value in (251, 252, 253, 254):
+                command, state = value, "option"
+            elif value == 250:
+                state = "sub"
+            else:
+                if value == 255:
+                    data.append(value)
+                state = "data"
+        elif state == "option":
+            if command == 251:  # WILL: no client-side options are needed.
+                await _write(writer, bytes((255, 254, value)))
+            elif command == 253 and value != 3:  # DO: only suppress-go-ahead is offered.
+                await _write(writer, bytes((255, 252, value)))
+            state = "data"
+        elif state == "sub":
+            if value == 255:
+                state = "sub-iac"
+        else:
+            state = "data" if value == 240 else "sub"
+    return None
+
+
 async def _telnet(reader, writer, host, service, emit):
     version = (service.get("version") or "Linux").replace("\r", "")[:64]
-    await _write(writer, f"\r\n{host['hostname']} {version} login: ".encode("ascii", "replace"))
-    raw_user = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
-    if len(raw_user) > _MAX_LINE:
+    # Telnet WILL SUPPRESS-GO-AHEAD (RFC 858); no environment or terminal metadata requested.
+    await _write(writer, b"\xff\xfb\x03" + f"\r\n{host['hostname']} {version} login: ".encode("ascii", "replace"))
+    username = await asyncio.wait_for(_telnet_line(reader, writer), 30)
+    if username is None:
         return
-    username = raw_user.removesuffix(b"\n").removesuffix(b"\r")
     await _write(writer, b"Password: ")
-    raw_pass = await asyncio.wait_for(reader.readuntil(b"\n"), 30)
-    if len(raw_pass) <= _MAX_LINE:
-        password = raw_pass.removesuffix(b"\n").removesuffix(b"\r")
+    password = await asyncio.wait_for(_telnet_line(reader, writer), 30)
+    if password is not None:
         authorized = _credentials_match(service, username, password)
         _emit(emit, service, "login", writer, login=username.decode("utf-8", "replace")[:128],
               status="success" if authorized else "failed")

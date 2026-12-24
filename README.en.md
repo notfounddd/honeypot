@@ -147,6 +147,17 @@ The main screen shows **Virtual interfaces → Manage networks → Network setti
 
 A simple port scan displays names from the scanner's port table, so it can show `garcon` or `windows-icfw` even when SSH or HTTP is listening. From a separate authorized client use service detection on the configured ports; for example `nmap -sT -sV -Pn -n -p 999,1000,1002 DECOY_IP` (replace the address and ports). In the TUI, edit the service's **displayed version**. A number such as `9.8` or `10.0` uses that persona's product; a full product string is kept. Windows SSH may appear as `OpenSSH for_Windows_9.8 (protocol 2.0)`: **2.0 is the protocol version**, not the product release. Scanner databases format names differently; an OS persona does not change the underlying kernel.
 
+Nmap 7.95 verified on nonstandard ports for both profiles:
+
+| Service | Linux | Windows |
+| --- | --- | --- |
+| FTP | `ftp / vsftpd 3.0.5` | `ftp / Microsoft ftpd` |
+| SMTP | `smtp / Postfix smtpd` | `smtp / Microsoft Exchange smtpd` (Nmap's label for the Microsoft ESMTP greeting) |
+| Telnet | `telnet` | `telnet` |
+| Redis | `redis / Redis key-value store` | Same, with and without authentication |
+
+These are emulated services: the Exchange label does not mean Exchange is installed. A scanner need not show a build number. The Telnet greeting shows the persona; Redis reports its configured version to an ordinary client via `INFO` or `HELLO` (after `AUTH` when required). The decoys do not request the Telnet client's environment, execute OS commands, serve files, store Redis keys or relay email.
+
 ## Implementation details
 
 Virtual decoy events include `decoy_mac`, `network_mode`, `ingress_interface`, `network_segment`.

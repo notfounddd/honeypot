@@ -5,6 +5,7 @@ The caller owns the stream lifecycle. Neither handler stores or forwards input.
 
 import asyncio
 import re
+from email.utils import formatdate
 
 from .service_io import _credentials_match, _emit, _write
 
@@ -14,7 +15,7 @@ _MAX_FRAME = 8192
 _MAX_ARGUMENTS = 16
 _MAX_COMMANDS = 32
 _IDLE_TIMEOUT = 15
-_REDIS_COMMANDS = {"AUTH", "PING", "ECHO", "HELLO", "INFO", "QUIT", "SELECT"}
+_REDIS_COMMANDS = {"AUTH", "PING", "ECHO", "HELLO", "INFO", "QUIT", "SELECT", "GET"}
 _SMTP_COMMANDS = {"EHLO", "HELO", "NOOP", "QUIT", "MAIL", "RCPT", "DATA", "RSET", "AUTH", "VRFY", "HELP"}
 _LOGIN = re.compile(rb"[A-Za-z0-9_.@-]{1,128}\Z")
 
@@ -139,6 +140,10 @@ async def redis(reader, writer, host, service, emit):
                         continue
                     args = args[:1]
             _emit(emit, service, "command", writer, method=method, status="observed")
+            # Redis checks command arity before authentication, without looking up keys.
+            if method == "GET" and len(args) != 1:
+                await _write(writer, b"-ERR wrong number of arguments for 'get' command\r\n")
+                continue
             if method == "QUIT":
                 await _write(writer, b"+OK\r\n")
                 break
@@ -151,6 +156,8 @@ async def redis(reader, writer, host, service, emit):
             elif method == "HELLO" and (not args or len(args) == 1 and args[0] in (b"2", b"3")):
                 protocol = args[0] if args else protocol
                 await _write(writer, _redis_hello(version, protocol))
+            elif method == "GET" and len(args) == 1:
+                await _write(writer, b"_\r\n" if protocol == b"3" else b"$-1\r\n")
             elif method == "INFO" and len(args) <= 1:
                 await _write(writer, _bulk(b"# Server\r\nredis_version:" + version + b"\r\nredis_mode:standalone\r\n"))
             elif method == "SELECT" and args == [b"0"]:
@@ -166,7 +173,15 @@ async def smtp(reader, writer, host, service, emit):
     hostname = str(host["hostname"])[:63].encode("ascii", "replace")
     version = str(service.get("version") or "SMTP").encode("ascii", "replace")[:80]
     try:
-        await _write(writer, b"220 " + hostname + b" " + version + b" ready\r\n")
+        windows = host.get("os") == "windows"
+        if re.fullmatch(rb"[0-9]+(?:[.][0-9]+)+", version):
+            version = (b"Microsoft ESMTP MAIL Service, Version: " + version if windows
+                       else b"Postfix (" + version + b")")
+        if version.startswith(b"Microsoft ESMTP MAIL Service"):
+            banner = version + b" ready at " + formatdate(usegmt=True).encode("ascii")
+        else:
+            banner = version if version.startswith(b"ESMTP ") else b"ESMTP " + version
+        await _write(writer, b"220 " + hostname + b" " + banner + b"\r\n")
         for _ in range(_MAX_COMMANDS):
             raw = await asyncio.wait_for(_line(reader), _IDLE_TIMEOUT)
             if not raw:
