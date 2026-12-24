@@ -172,4 +172,4 @@ LAN, Isolated, Existing, Managed and Routed Network modes remain available. Isol
 
 Run `python -m unittest discover -s tests -v` from the project directory. Optional integration checks: `python tests/nmap-identification.py` (Nmap on PATH; loopback only) and `python tests/loki-inventory.py /path/to/loki` (temporary Loki storage, overlapping sensor addresses and historical events). [Monitoring kit](deploy/monitoring/README.md).
 
-[Changes in 1.0.0](CHANGELOG.md) · [Contributors: notfounddd and Mira](CONTRIBUTORS.md)
+[Changes in 1.0.0](https://github.com/notfounddd/honeypot/releases/tag/v1.0.0)

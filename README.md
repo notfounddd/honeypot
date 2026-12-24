@@ -172,4 +172,4 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USE
 
 Проверки исходного кода запускаются из каталога проекта командой `python -m unittest discover -s tests -v`. [Комплект мониторинга](deploy/monitoring/README.md). Интеграционные проверки: `python tests/nmap-identification.py` (Nmap в PATH, только loopback) и `python tests/loki-inventory.py /путь/к/loki` (временное хранилище, совпадающие адреса датчиков и сохранение истории).
 
-[Изменения 1.0.0](CHANGELOG.md) · [Участники: notfounddd и Mira](CONTRIBUTORS.md)
+[Изменения 1.0.0](https://github.com/notfounddd/honeypot/releases/tag/v1.0.0)
