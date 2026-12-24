@@ -310,9 +310,41 @@ def dhcp_config(config):
     return f"dhcp-option=option:classless-static-route,{entries},0.0.0.0/0,{gateway}"
 
 
+def dummy_route_guide(config):
+    """Suggest host routes for a LAN on a local dummy link."""
+    links = json.loads(ip("-j", "-d", "link", "show", "dev", config["interface"], capture=True).stdout)
+    if not links or links[0].get("linkinfo", {}).get("info_kind") != "dummy":
+        return ""
+    ru = config.get("language") == "ru"
+    routes = json.loads(ip("-j", "-4", "route", "show", "default", capture=True).stdout)
+    candidates = set()
+    for route in routes:
+        gateway, dev = route.get("gateway"), route.get("dev")
+        if not gateway or not dev or dev == config["interface"]:
+            continue
+        addresses = json.loads(ip("-j", "-4", "addr", "show", "dev", dev, capture=True).stdout)
+        for link in addresses:
+            for item in link.get("addr_info", []):
+                if item.get("scope") != "global":
+                    continue
+                address = ipaddress.IPv4Interface(f"{item['local']}/{item['prefixlen']}")
+                if ipaddress.IPv4Address(gateway) in address.network:
+                    candidates.add(address.ip)
+    if len(candidates) != 1:
+        return ("Не удалось однозначно определить LAN-адрес Ubuntu для маршрута на роутере."
+                if ru else "Cannot determine a unique Ubuntu LAN address for the router route.")
+    sensor = next(iter(candidates))
+    lines = ["На маршрутизаторе MikroTik" if ru else "On the MikroTik router"]
+    lines.extend(f"/ip route add dst-address={host['ip']}/32 gateway={sensor}" for host in config["hosts"])
+    lines.append("Проверьте обратный путь и firewall." if ru else "Check the return path and firewall.")
+    return "\n".join(lines)
+
+
 def route_guide(config, *, replacing_isolated=False):
     """Render operator instructions only. Never change a router from the sensor."""
     ru = config.get("language") == "ru"
+    if config["network_mode"] == "lan" and config["hosts"]:
+        return dummy_route_guide(config)
     if config["network_mode"] != "routed":
         raise ValueError("Выберите маршрутизируемую сеть" if ru else "Select a routed network")
     sensor, routes = routed_link(config, replacing_isolated=replacing_isolated)

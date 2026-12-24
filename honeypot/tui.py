@@ -555,8 +555,10 @@ def edit(path):
         from .networks import groups
         from .topology import route_guide
         for group in groups(config):
-            if group["network_mode"] == "routed" and group["hosts"]:
+            if group["network_mode"] in ("routed", "lan") and group["hosts"]:
                 try:
-                    print(f"\n{group['network_name']}\n{route_guide(group, replacing_isolated=True)}")
+                    guide = route_guide(group, replacing_isolated=True)
+                    if guide:
+                        print(f"\n{group['network_name']}\n{guide}")
                 except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     print(f"{group['network_name']}: {exc}. Run sudo honeypot routes after restarting.")

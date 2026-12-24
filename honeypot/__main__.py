@@ -75,8 +75,10 @@ def main():
             if args.command == "routes":
                 from .topology import route_guide
                 for group in groups:
-                    if group["network_mode"] == "routed" and group["hosts"]:
-                        print(f"\n{group['network_name']}\n{route_guide(group, replacing_isolated=True)}")
+                    if group["network_mode"] in ("routed", "lan") and group["hosts"]:
+                        guide = route_guide(group, replacing_isolated=True)
+                        if guide:
+                            print(f"\n{group['network_name']}\n{guide}")
                 return 0
             if args.command == "dhcp-config":
                 from .topology import dhcp_config

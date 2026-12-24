@@ -1,4 +1,6 @@
 import unittest
+import json
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from honeypot.config import validate
@@ -74,3 +76,17 @@ class NetworkGroupTests(unittest.TestCase):
             config["hosts"][0]["ip"] = "192.168.20.10"
             with self.assertRaises(ValueError):
                 networks.validate_parents(config)
+
+    def test_dummy_routes_use_reachable_sensor_address(self):
+        def query(*args, **kwargs):
+            if "link" in args:
+                data = [{"linkinfo": {"info_kind": "dummy"}}]
+            elif "route" in args:
+                data = [{"gateway": "192.168.10.1", "dev": "eth0"}]
+            else:
+                data = [{"addr_info": [{"local": "192.168.10.100", "prefixlen": 24, "scope": "global"}]}]
+            return SimpleNamespace(stdout=json.dumps(data))
+        with patch.object(topology, "ip", side_effect=query):
+            result = topology.route_guide(dict(network_mode="lan", interface="dummy12",
+                                                hosts=[{"ip": "172.16.12.10"}]))
+        self.assertIn("/ip route add dst-address=172.16.12.10/32 gateway=192.168.10.100", result)
