@@ -24,20 +24,30 @@ STREAM_SELECTOR = ('{job=~"honeypot|honeypot-lab"} '
 def _inventory_query() -> str:
     # Each heartbeat carries its timestamp. Pick the latest metadata for each
     # sensor/address, including when a hostname or service changes.
+    # Keep the 2m fallback for failed/old sensors. Only the restarted sensor is reset.
+    stream = 'job="honeypot", honeypot_event="1", protocol="inventory"'
     heartbeats = (
-        '{job="honeypot", honeypot_event="1", protocol="inventory"} '
+        '{' + stream + ', action!="inventory_reset"} '
         '| json inv_sensor="sensor_id", inv_ip="dest_ip", inv_name="honeypot", '
         'inv_os="host_os", inv_services="services", inv_network="network_name", inv_ts="inventory_ts" '
         '| unwrap inv_ts | __error__="" [2m]'
     )
     metadata = "sensor_host, inv_sensor, inv_ip, inv_name, inv_os, inv_services, inv_network"
-    return (f"topk by (inv_sensor, inv_ip) (1, "
+    rows = (f"topk by (inv_sensor, inv_ip) (1, "
             f"max by ({metadata}) (max_over_time({heartbeats})))")
+    reset = ('max by (inv_sensor) (max_over_time({' + stream + ', action="inventory_reset"} '
+             '| json inv_sensor="sensor_id", inv_ts="inventory_ts" '
+             '| unwrap inv_ts | __error__="" [2m]))')
+    # No marker on an older sensor? Its ordinary heartbeat remains visible.
+    return f"({rows}) unless on (inv_sensor, inv_ip) (({rows}) < on (inv_sensor) group_left() ({reset}))"
 
 
 def _dashboard(uid=DATASOURCE_UID) -> dict:
     datasource = {"type": "loki", "uid": uid}
-    selector = STREAM_SELECTOR
+    # All matches legacy rows that have no sensor_id stream label.
+    def scoped(expr):
+        return expr.replace("{job=", '{sensor_id=~"${sensor:regex}", job=')
+    selector = scoped(STREAM_SELECTOR)
     panels = [
         {
             "id": 1,
@@ -63,14 +73,14 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
             "title": "Активные honeypot",
             "datasource": datasource,
             "gridPos": {"x": 0, "y": 9, "w": 24, "h": 8},
-            "targets": [{"refId": "A", "expr": _inventory_query(), "queryType": "instant", "instant": True}],
+            "targets": [{"refId": "A", "expr": scoped(_inventory_query()), "queryType": "instant", "instant": True}],
             "transformations": [
                 {"id": "labelsToFields", "options": {"mode": "columns"}},
                 {"id": "organize", "options": {
-                    "excludeByName": {"Time": True, "Value": True, "inv_sensor": True},
-                    "indexByName": {"inv_name": 0, "inv_ip": 1, "inv_network": 2, "inv_os": 3, "inv_services": 4, "sensor_host": 5},
+                    "excludeByName": {"Time": True, "Value": True, "inv_sensor": False},
+                    "indexByName": {"inv_name": 0, "inv_ip": 1, "inv_network": 2, "inv_os": 3, "inv_services": 4, "sensor_host": 5, "inv_sensor": 6},
                     "renameByName": {"inv_name": "Имя", "inv_ip": "IP-адрес", "inv_os": "ОС",
-                                     "inv_services": "Сервисы", "inv_network": "Сеть", "sensor_host": "Датчик"},
+                                     "inv_services": "Сервисы", "inv_network": "Сеть", "sensor_host": "Датчик", "inv_sensor": "Sensor ID"},
                 }},
             ],
         },
@@ -84,11 +94,18 @@ def _dashboard(uid=DATASOURCE_UID) -> dict:
             "targets": [{"refId": "A", "expr": selector}],
         },
     ]
-    return {"uid": DASHBOARD_UID, "title": "Honeypot", "schemaVersion": 39, "version": 1, "refresh": "15s", "time": {"from": "now-6h", "to": "now"}, "panels": panels}
+    sensor_variable = {
+        "name": "sensor", "label": "Датчик / Sensor", "type": "query", "datasource": datasource,
+        "query": {"type": 1, "label": "sensor_id", "stream": '{job="honeypot"}',
+                  "refId": "HoneypotSensorVariable"},
+        "includeAll": True, "allValue": ".*", "multi": True, "refresh": 1,
+        "current": {"text": "All", "value": "$__all"}, "options": [],
+    }
+    return {"templating": {"list": [sensor_variable]}, "uid": DASHBOARD_UID, "title": "Honeypot", "schemaVersion": 39, "version": 1, "refresh": "15s", "time": {"from": "now-6h", "to": "now"}, "panels": panels}
 
 
 def _rule(uid=DATASOURCE_UID) -> dict:
-    expr = ('topk(100, sum by (sensor_host, honeypot, dest_ip, dest_port, source_ip, source_hostname, protocol, action, login, status) '
+    expr = ('topk(100, sum by (sensor_id, sensor_host, honeypot, dest_ip, dest_port, source_ip, source_hostname, protocol, action, login, status) '
             f'(count_over_time({STREAM_SELECTOR} [1m])))')
     return {
         "apiVersion": 1,

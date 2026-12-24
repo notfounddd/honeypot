@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from .config import DEFAULT_PATH, load
+from .config import DEFAULT_PATH, load, save
 
 
 def main():
@@ -14,12 +14,15 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_PATH)
     parser.add_argument("--json", action="store_true", help="Return machine-readable output for doctor")
     parser.add_argument("--service-user", help=argparse.SUPPRESS)
-    parser.add_argument("command", choices=["routes", "dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
+    parser.add_argument("command", choices=["sensor-id", "routes", "dhcp-config", "tui", "check", "collector-apply", "tunnel-keygen",
                                            "tunnel-run", "setup-local", "setup-remote", "doctor",
                                            "run", "network-up", "network-down", "interfaces-up", "_run-in-namespace", "_run-group"])
     parser.add_argument("--decoy-ip", help=argparse.SUPPRESS)
     parser.add_argument("--network-id", help="Select a network for DHCP configuration", default=None)
+    parser.add_argument("--set-id", metavar="ID", help="Set a unique stable sensor ID (sensor-id only)")
     args = parser.parse_args()
+    if args.set_id is not None and args.command != "sensor-id":
+        parser.error("--set-id applies only to sensor-id")
     if args.json and args.command != "doctor":
         parser.error("--json applies only to doctor")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -53,6 +56,18 @@ def main():
             configure(args.config, remote=args.command == "setup-remote")
             return 0
         config = load(args.config)
+        if args.command == "sensor-id":
+            from .runtime import sensor_identity
+            if args.set_id is not None:
+                config["sensor_id"] = args.set_id
+                save(args.config, config)
+                print("Apply the ID to running decoys: sudo systemctl restart honeypot", file=sys.stderr)
+            print(sensor_identity(config))
+            return 0
+        if args.command == "run":
+            # Parent only. Empty deployments also invalidate their previous inventory.
+            from .runtime import inventory_reset
+            inventory_reset(config)
         if config["network_mode"] == "multi":
             from . import networks
             groups = networks.groups(config)
@@ -78,7 +93,7 @@ def main():
                     if group["network_mode"] in ("routed", "lan") and group["hosts"]:
                         guide = route_guide(group, replacing_isolated=True)
                         if guide:
-                            print(f"\n{group['network_name']}\n{guide}")
+                            print(f"# Network ID: {group['network_id']}\n{guide}")
                 return 0
             if args.command == "dhcp-config":
                 from .topology import dhcp_config

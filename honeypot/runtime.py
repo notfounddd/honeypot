@@ -43,8 +43,9 @@ async def reverse_lookup(address):
 
 
 class EventSink:
-    def __init__(self, resolve):
+    def __init__(self, resolve, sensor_id=None):
         self.resolve = resolve
+        self.sensor_id = sensor_id or sensor_identity({})
         self.cache = {}
         self.queue = asyncio.Queue(maxsize=1024)
         self.pending = {}
@@ -56,7 +57,7 @@ class EventSink:
             if isinstance(value, str):
                 values[key] = "".join(c for c in value[:256] if c.isprintable())
         values.update(
-            honeypot_event=1, honeypot=host["hostname"], host_os=host["os"], dest_ip=host["ip"],
+            honeypot_event=1, sensor_id=self.sensor_id, honeypot=host["hostname"], host_os=host["os"], dest_ip=host["ip"],
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
         if "dest_port" not in values and "port" in event:
@@ -108,13 +109,25 @@ class EventSink:
                 self.queue.task_done()
 
 
-async def publish_inventory(hosts, listening):
+def sensor_identity(config):
+    if config.get("sensor_id"):
+        return config["sensor_id"]
     try:
         machine = Path("/etc/machine-id").read_bytes().strip()
     except OSError:
         machine = b""
     identity = machine or socket.gethostname().encode()
-    sensor_id = hashlib.sha256(b"honeypot-inventory\0" + identity).hexdigest()[:20]
+    return hashlib.sha256(b"honeypot-inventory\0" + identity).hexdigest()[:20]
+
+
+def inventory_reset(config):
+    # Один маркер на датчик, не на дочерний процесс. / One marker per sensor, not per worker.
+    print(json.dumps({"honeypot_event": 1, "protocol": "inventory", "action": "inventory_reset",
+                      "status": "reset", "honeypot": "sensor", "sensor_id": sensor_identity(config),
+                      "inventory_ts": time.time()}, separators=(",", ":")), flush=True)
+
+
+async def publish_inventory(hosts, listening, sensor_id):
     while True:
         timestamp = time.time()
         for address, host in hosts.items():
@@ -139,7 +152,7 @@ async def run(config):
     stopped = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    sink = EventSink(config.get("resolve_hostname", True))
+    sink = EventSink(config.get("resolve_hostname", True), sensor_identity(config))
     writers = [asyncio.create_task(sink.write()) for _ in range(4)]
     hosts = {host["ip"]: host for host in config["hosts"]}
 
@@ -181,7 +194,7 @@ async def run(config):
             message += f", {conflicts} port conflicts"
         LOGGER.info("Ready: %s", message)
         lifecycle = [asyncio.create_task(stopped.wait()),
-                     asyncio.create_task(publish_inventory(hosts, listening))]
+                     asyncio.create_task(publish_inventory(hosts, listening, sink.sensor_id))]
         done, _ = await asyncio.wait([*lifecycle, *writers], return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()

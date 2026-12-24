@@ -6,7 +6,7 @@ import urllib.request
 
 from . import tunnel
 from .collector import apply_delivery
-from .config import DEFAULT_LOKI_URL, DEFAULT_PATH, load, save, validate_tunnel
+from .config import DEFAULT_LOKI_URL, DEFAULT_PATH, load, save, validate, validate_tunnel
 
 
 def _prompt(label, default=""):
@@ -66,7 +66,15 @@ def configure(path, *, remote):
     if path != DEFAULT_PATH:
         raise ValueError(f"Setup configures the system services using {DEFAULT_PATH}")
     config = load(path)
+    restart_for_id = False
     if remote:
+        from .runtime import sensor_identity
+        old_id = sensor_identity(config)
+        config["sensor_id"] = _prompt("Уникальное имя датчика / Unique sensor ID", sensor_identity(config))
+        validate(config)
+        restart_for_id = config["sensor_id"] != old_id and subprocess.run(
+            ["systemctl", "is-active", "--quiet", "honeypot"], check=False
+        ).returncode == 0
         settings = _remote_settings(config.get("ssh_tunnel", {}))
         endpoint = f"http://127.0.0.1:{settings['local_port']}/ready"
     else:
@@ -80,6 +88,8 @@ def configure(path, *, remote):
     apply_delivery(config)
     save(path, config)
     subprocess.run(["systemctl", "enable", "--now", "alloy", "honeypot"], check=True)
+    if restart_for_id:
+        subprocess.run(["systemctl", "restart", "honeypot"], check=True)
     if remote and not _wait_ready(endpoint):
         raise RuntimeError(f"Loki did not respond at {endpoint}. The tunnel will retry automatically. "
                            "Check: sudo journalctl -u honeypot-tunnel -u alloy -n 50 --no-pager. "

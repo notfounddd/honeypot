@@ -64,6 +64,6 @@ class RoutedTests(unittest.TestCase):
                 SimpleNamespace(stdout=json.dumps(data)) for data in (self.links, [])]):
             guide = route_guide(validate(self.config))
         self.assertIn("dst-address=10.77.31.0/29 gateway=172.16.169.131", guide)
-        self.assertIn("определить нельзя", guide)
+        self.assertIn("Cannot determine a unique router address", guide)
         self.assertIn("transit ip daddr 10.77.31.0/29 drop", _lan_rules(self.config, "test"))
         self.assertNotIn("/32", guide)

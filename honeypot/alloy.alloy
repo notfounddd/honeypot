@@ -47,6 +47,7 @@ loki.process "honeypot" {
   stage.labels {
     values = {
       honeypot = "honeypot",
+      sensor_id = "sensor_id",
       protocol = "protocol",
       action = "action",
       status = "status",

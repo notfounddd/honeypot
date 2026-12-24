@@ -13,7 +13,7 @@ PORTS = {"ssh": 22, "ftp": 21, "http": 80, "telnet": 23, "smtp": 25, "redis": 63
 AUTH_REQUIRED = {"ssh", "ftp", "telnet"}
 AUTH_OPTIONAL = {"http", "redis"}
 PERSONAS = {
-    "linux": {"ssh": "OpenSSH_9.6p1 Ubuntu", "ftp": "vsFTPd 3.0.5",
+    "linux": {"ssh": "OpenSSH_9.6p1", "ftp": "vsFTPd 3.0.5",
               "http": "nginx/1.26.3", "telnet": "Ubuntu 24.04 LTS",
               "smtp": "Postfix", "redis": "7.4.0"},
     "windows": {"ssh": "OpenSSH_for_Windows_9.5", "ftp": "Microsoft FTP Service",
@@ -90,6 +90,9 @@ def validate_tunnel(tunnel):
 
 
 def validate(config):
+    if "sensor_id" in config and (not isinstance(config["sensor_id"], str)
+                                  or not HOSTNAME.fullmatch(config["sensor_id"])):
+        raise ValueError("sensor_id must be a unique name: 1–63 ASCII letters, digits or interior hyphens")
     loki_push_url(config.get("loki_url", DEFAULT_LOKI_URL))
     validate_tunnel(config.get("ssh_tunnel", {}))
     if config.get("language", "en") not in ("en", "ru"):

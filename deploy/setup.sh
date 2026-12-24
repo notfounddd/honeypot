@@ -40,9 +40,9 @@ cd "$(dirname "$0")/.."
 hp_dir="$PWD/deploy/monitoring"
 . "$hp_dir/packages.sh"
 hp_detect
-was_active=false
+previous_invocation=""
 if systemctl is-active --quiet honeypot; then
-    was_active=true
+    previous_invocation=$(systemctl show -p InvocationID --value honeypot)
 fi
 if [ "$mode" = local ]; then
     sh deploy/monitoring/install.sh
@@ -57,6 +57,6 @@ if [ ! -e /etc/honeypot/config.json ]; then
     echo 'No decoys configured. Create your first decoy with sudo honeypot tui.'
 fi
 honeypot "setup-$mode"
-if [ "$was_active" = true ]; then
+if [ -n "$previous_invocation" ] && [ "$(systemctl show -p InvocationID --value honeypot)" = "$previous_invocation" ]; then
     systemctl restart honeypot
 fi

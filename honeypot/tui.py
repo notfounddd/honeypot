@@ -437,7 +437,7 @@ def edit(path):
         nonlocal config
         ui = Screen(window, config.get("language", DEFAULT_LANGUAGE))
         message = ""
-        first = True
+        first = not config["hosts"] and not config.get("networks")
         while True:
             tunnel = config.get("ssh_tunnel", {})
             effective_loki = (
@@ -446,17 +446,15 @@ def edit(path):
             )
             language_label = "Language: English" if config.get("language", "en") == "en" else "Language: Russian"
             options = [
-                "Network settings", "Add honeypot", f"{translate(ui.language, 'Loki URL')}: {effective_loki}",
-                "SSH tunnel", language_label,
-                "Save and exit", "Save and restart decoys", "Save and apply Loki delivery", "Exit",
+                "Virtual interfaces", "Manage networks", "Network settings", "Add honeypot",
+                language_label, f"{translate(ui.language, 'Loki URL')}: {effective_loki}",
+                "SSH tunnel", "Save", "Exit",
             ]
             network_names = {n["id"]: n["name"] for n in config.get("networks", [])}
             options.extend(f"{host['ip']}  {host['hostname']}  {translate(ui.language, host['os'])}  "
                            f"({len(host['services'])} {translate(ui.language, 'services')})"
                            + (f"  [{network_names[host['network_id']]}]" if network_names else "")
                            for host in config["hosts"])
-            options.append("Virtual interfaces")
-            options.append("Manage networks")
             try:
                 title = f"Honeypot  |  {translate(ui.language, config['network_mode'])}  |  {message}"
                 if first and config["network_mode"] != "multi":
@@ -466,8 +464,12 @@ def edit(path):
                 first = False
                 choice = ui.menu(title, options, main=True)
                 if choice == 0:
-                    config = choose_network(ui, config, path)
+                    interface_menu(ui, config, path)
                 elif choice == 1:
+                    config = manage_networks(ui, config)
+                elif choice == 2:
+                    config = choose_network(ui, config, path)
+                elif choice == 3:
                     if config["network_mode"] == "multi":
                         host, group = grouped_host_form(ui, config)
                     else:
@@ -481,19 +483,24 @@ def edit(path):
                         continue
                     candidate = {**config, "hosts": [*config["hosts"], *batch]}
                     config = validate(candidate)
-                elif choice == 2:
+                elif choice == 5:
                     url = ui.field("Loki HTTP(S) URL reachable from this sensor",
                                    config.get("loki_url", DEFAULT_LOKI_URL))
                     loki_push_url(url)
                     config = {**config, "loki_url": url}
-                elif choice == 3:
+                elif choice == 6:
                     config = {**config, "ssh_tunnel": tunnel_form(ui, config.get("ssh_tunnel", {}))}
                 elif choice == 4:
                     languages = ["en", "ru"]
                     selected = languages[ui.menu("Select interface language", ["English (EN)", "Русский (RU)"])]
                     config = {**config, "language": selected}
                     ui.language = selected
-                elif choice in (5, 6, 7):
+                elif choice == 7:
+                    actions = ["Save and restart decoys", "Save and exit", "Save and apply Loki delivery", "Back"]
+                    selected = ui.menu("Save", actions)
+                    if selected == 3:
+                        continue
+                    action = actions[selected]
                     if config["network_mode"] == "multi":
                         from .networks import validate_parents
                         validate_parents(config)
@@ -509,18 +516,13 @@ def edit(path):
                         ).returncode == 0
                         validate_lan(config, releasing=managed_addresses if active else ())
                     if config["hosts"] and config["network_mode"] == "routed":
-                        from .topology import route_guide
-                        validate(config)
-                        route_guide(config, replacing_isolated=True)
+                        from .topology import routed_link
+                        routed_link(config, replacing_isolated=True)
                     validate(config)
                     save(path, config)
-                    return choice
+                    return action
                 elif choice == 8:
-                    return choice
-                elif choice == 9 + len(config["hosts"]):
-                    interface_menu(ui, config, path)
-                elif choice == 10 + len(config["hosts"]):
-                    config = manage_networks(ui, config)
+                    return "Exit"
                 else:
                     index = choice - 9
                     action = ui.menu("Honeypot", ["Edit", "Remove", "Back"])
@@ -542,23 +544,9 @@ def edit(path):
                 ui.menu(str(exc), ["Back"])
                 message = ""
 
-    choice = curses.wrapper(session)
-    if choice == 6:
+    action = curses.wrapper(session)
+    if action == "Save and restart decoys":
         subprocess.run(["systemctl", "restart", "honeypot.service"], check=True)
-    elif choice == 7:
+    elif action == "Save and apply Loki delivery":
         from .collector import apply_delivery
         apply_delivery(config)
-    if choice in (5, 6, 7) and config["hosts"] and config["network_mode"] == "routed":
-        from .topology import route_guide
-        print(route_guide(config, replacing_isolated=True))
-    if choice in (5, 6, 7) and config["hosts"] and config["network_mode"] == "multi":
-        from .networks import groups
-        from .topology import route_guide
-        for group in groups(config):
-            if group["network_mode"] in ("routed", "lan") and group["hosts"]:
-                try:
-                    guide = route_guide(group, replacing_isolated=True)
-                    if guide:
-                        print(f"\n{group['network_name']}\n{guide}")
-                except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-                    print(f"{group['network_name']}: {exc}. Run sudo honeypot routes after restarting.")

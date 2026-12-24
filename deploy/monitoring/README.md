@@ -8,7 +8,7 @@
 
 ## Установка на одну машину
 
-Распакуй [исходный код из ветки `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz) и из каталога проекта запусти
+Распакуй [исходный код версии 1.0.0](https://github.com/notfounddd/honeypot/archive/refs/tags/v1.0.0.tar.gz) и из каталога проекта запусти
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -19,7 +19,7 @@ sudo sh deploy/setup.sh --local
 На Linux B скопируй папку `deploy/monitoring` целиком. Требуется systemd. Установщик проверяет адреса Grafana с проверкой подписей. APT также пробует зеркала TUNA и NJU. Если источники недоступны, для доверенного системного зеркала используй `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh`.
 
 ```bash
-cd monitoring
+cd monitoring  # Для архива / release kit: cd honeypot-monitoring
 sudo sh install.sh
 ```
 
@@ -29,7 +29,7 @@ sudo sh install.sh
 
 ## Запуск
 
-На A запусти `sudo honeypot tui` и выбери сеть. В локальной сети по умолчанию используется IPVLAN L2. MACVLAN доступен через **Дополнительные настройки**. Для маршрутизируемых ловушек повторно выведи команды через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/main/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
+На A запусти `sudo honeypot tui` и выбери сеть. В локальной сети по умолчанию используется IPVLAN L2. MACVLAN доступен через **Дополнительные настройки**. Для маршрутизируемых ловушек выведи команды только через `sudo honeypot routes`. Порядок выбора сети и адресов ловушек описан в [основной инструкции](https://github.com/notfounddd/honeypot/blob/main/README.md). На рабочем компьютере открой SSH-туннель к машине с Grafana
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
@@ -45,11 +45,11 @@ Alloy отправляет события датчика в Loki напряму�
 
 ## Brief description
 
-The APT and DNF kit from `main` installs Grafana, Loki and OpenSSH Server on Linux. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
+The APT and DNF kit from version 1.0.0 installs Grafana, Loki and OpenSSH Server on Linux. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. The Honeypot dashboard shows events, decoys and logs. Configure a contact point and notification policy in Grafana Alerting for external notifications.
 
 ## Installation on one machine
 
-Extract the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz) and run from the project directory
+Extract the [source archive from version 1.0.0](https://github.com/notfounddd/honeypot/archive/refs/tags/v1.0.0.tar.gz) and run from the project directory
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -60,7 +60,7 @@ sudo sh deploy/setup.sh --local
 Copy the entire `deploy/monitoring` directory to Linux B with systemd. The installer checks Grafana sources with signature verification. APT also tries the TUNA and NJU mirrors. If all sources are unavailable, use `sudo env HONEYPOT_SYSTEM_REPOS=1 sh install.sh` with a trusted system mirror.
 
 ```bash
-cd monitoring
+cd monitoring  # Для архива / release kit: cd honeypot-monitoring
 sudo sh install.sh
 ```
 
@@ -70,7 +70,7 @@ For an existing Grafana and Loki installation, run `sudo sh install.sh --provisi
 
 ## Launch
 
-On A, run `sudo honeypot tui` and select a network. Local networks default to IPVLAN L2. Select MACVLAN under **Advanced settings** if needed. For routed decoys, use `sudo honeypot routes` to print the commands again. See the [main guide](https://github.com/notfounddd/honeypot/blob/main/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
+On A, run `sudo honeypot tui` and select a network. Local networks default to IPVLAN L2. Select MACVLAN under **Advanced settings** if needed. For routed decoys, use `sudo honeypot routes` to print the router commands. See the [main guide](https://github.com/notfounddd/honeypot/blob/main/README.en.md) for network and decoy configuration. From your workstation, open an SSH tunnel to the Grafana machine
 
 ```text
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 MONITOR_USER@MONITOR_IP
@@ -81,3 +81,9 @@ Open the [dashboard](http://127.0.0.1:13000/d/honeypot). Read the initial admin 
 ## Implementation details
 
 Alloy sends sensor events to Loki directly or through SSH. Loki retains logs in `/var/lib/loki` for seven days. Run `sudo honeypot doctor` on A. For remote monitoring, check `curl -fsS http://127.0.0.1:13100/ready` and `systemctl status honeypot-tunnel`. Generate a decoy request and look for the event in Grafana to verify delivery.
+
+## Несколько датчиков / Multiple sensors
+
+Установи этот комплект на B один раз. Подключай каждый A через `sudo sh deploy/setup.sh --remote` из полного комплекта на A. Укажи разные ID, например `branch-east` и `branch-west`, и один адрес B. На B авторизуй отдельный открытый ключ каждого A с помощью выведенной команды. На дашборде выбери датчик; его ID сохраняется и при совпадающих адресах ловушек. Удаление ловушки применяется через «Сохранение → Сохранить и перезапустить ловушки» на соответствующем A; историю в Loki удалять не нужно.
+
+Install this kit once on B. On every A use the full source release and run `sudo sh deploy/setup.sh --remote`. Supply unique IDs, for example `branch-east` and `branch-west`, and the same B address. On B authorize each sensor's distinct public key using its printed command. Choose a sensor on the dashboard: its identity distinguishes overlapping decoy IPs. Apply removal with **Save → Save and restart decoys** on the relevant A; do not delete Loki history.

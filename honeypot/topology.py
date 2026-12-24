@@ -315,7 +315,6 @@ def dummy_route_guide(config):
     links = json.loads(ip("-j", "-d", "link", "show", "dev", config["interface"], capture=True).stdout)
     if not links or links[0].get("linkinfo", {}).get("info_kind") != "dummy":
         return ""
-    ru = config.get("language") == "ru"
     routes = json.loads(ip("-j", "-4", "route", "show", "default", capture=True).stdout)
     candidates = set()
     for route in routes:
@@ -331,50 +330,42 @@ def dummy_route_guide(config):
                 if ipaddress.IPv4Address(gateway) in address.network:
                     candidates.add(address.ip)
     if len(candidates) != 1:
-        return ("Не удалось однозначно определить LAN-адрес Ubuntu для маршрута на роутере."
-                if ru else "Cannot determine a unique Ubuntu LAN address for the router route.")
+        return "# Cannot determine a unique Ubuntu LAN address for the router route."
     sensor = next(iter(candidates))
-    lines = ["На маршрутизаторе MikroTik" if ru else "On the MikroTik router"]
+    lines = ["# On the MikroTik router"]
     lines.extend(f"/ip route add dst-address={host['ip']}/32 gateway={sensor}" for host in config["hosts"])
-    lines.append("Проверьте обратный путь и firewall." if ru else "Check the return path and firewall.")
+    lines.append("# Check the return path and firewall.")
     return "\n".join(lines)
 
 
 def route_guide(config, *, replacing_isolated=False):
     """Render operator instructions only. Never change a router from the sensor."""
-    ru = config.get("language") == "ru"
     if config["network_mode"] == "lan" and config["hosts"]:
         return dummy_route_guide(config)
     if config["network_mode"] != "routed":
-        raise ValueError("Выберите маршрутизируемую сеть" if ru else "Select a routed network")
+        raise ValueError("Select a routed network")
     sensor, routes = routed_link(config, replacing_isolated=replacing_isolated)
     gateways = {ipaddress.IPv4Address(r["gateway"]) for r in routes
                 if r.get("dst", "default") == "default" and r.get("gateway")
                 and r.get("dev") == config["interface"]}
     target = next(iter(gateways)) if len(gateways) == 1 else None
     lines = [
-        "На маршрутизаторе по пути от клиентов, напрямую подключённом к сети датчика"
-        if ru else "On the router on the client path directly attached to the sensor network",
-        f"{sensor.network}  →  Linux {sensor.ip} ({config['interface']})",
+        "# On the router directly attached to the sensor network and on the client path",
+        f"# {sensor.network} -> Linux {sensor.ip} ({config['interface']})",
     ]
     if target and target in sensor.network and target != sensor.ip:
-        lines.append((f"Возможный маршрутизатор {target} — шлюз датчика. Проверьте путь от клиентов."
-                      if ru else f"Candidate router {target} is the sensor gateway. Verify the client path."))
+        lines.append(f"# Candidate router {target} is the sensor gateway. Verify the client path.")
     else:
-        lines.append("Адрес маршрутизатора однозначно определить нельзя." if ru
-                     else "Cannot determine a unique router address.")
+        lines.append("# Cannot determine a unique router address.")
     if config.get("route_scope", "hosts") == "subnet":
         destinations = [str(ipaddress.IPv4Network(config["pool"]))]
-        lines.append("Только для целиком выделенной ловушкам сети." if ru
-                     else "Use only for a subnet dedicated entirely to decoys.")
+        lines.append("# Use only for a subnet dedicated entirely to decoys.")
     else:
         destinations = [f"{h['ip']}/32" for h in config["hosts"]]
-        lines.append("Клиенты в самой целевой подсети обращаются напрямую, обходя шлюз." if ru
-                     else "Clients on the destination subnet bypass the gateway.")
-    lines.append("После запуска ловушек выберите один вариант. Команды не выполнялись." if ru
-                 else "After starting the decoys choose one platform. Commands were not executed.")
-    lines.append("\nMikroTik RouterOS")
+        lines.append("# Clients on the destination subnet bypass the gateway.")
+    lines.append("# Choose ONE platform after starting the decoys. No commands were executed.")
+    lines.append("\n# MikroTik RouterOS")
     lines.extend(f"/ip route add dst-address={dest} gateway={sensor.ip}" for dest in destinations)
-    lines.append("\nLinux (до перезагрузки)" if ru else "\nLinux (until reboot)")
+    lines.append("\n# Linux (until reboot)")
     lines.extend(f"sudo ip route add {dest} via {sensor.ip}" for dest in destinations)
     return "\n".join(lines)

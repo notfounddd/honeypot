@@ -1,4 +1,4 @@
-# Honeypot
+# Honeypot 1.0.0
 
 English | [Русский](README.md)
 
@@ -6,11 +6,11 @@ English | [Русский](README.md)
 
 Honeypot creates network decoys on Linux. In the TUI, configure IPs, names, Linux or Windows personas, SSH, FTP, HTTP, Telnet, SMTP and Redis services, ports and displayed versions. SSH, FTP and Telnet require test credentials. HTTP and Redis credentials are optional. SMTP runs without AUTH and accepts no mail. Alloy sends events from journald to Loki, and Grafana displays the Honeypot dashboard.
 
-The network wizard lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks default to IPVLAN L2. MACVLAN is available in advanced settings. Routed networks may require a route on network equipment. Each sensor configuration uses one selected network. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
+The network wizard lets you select a local network, another existing subnet, or a new dedicated network for decoys. Local networks default to IPVLAN L2. MACVLAN is available in advanced settings. Routed networks may require a route on network equipment. Each sensor can host multiple configured networks. ARP checks reduce the risk of local address conflicts and cannot guarantee an address is free. Use reserved addresses outside the DHCP pool.
 
 ## Installation on one machine
 
-On Linux with systemd, download the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz), extract it and open the directory containing `deploy/setup.sh`.
+On Linux with systemd, download the [v1.0.0 source archive](https://github.com/notfounddd/honeypot/archive/refs/tags/v1.0.0.tar.gz), extract it and open the directory containing `deploy/setup.sh`.
 
 ```bash
 sudo sh deploy/setup.sh --local
@@ -26,22 +26,22 @@ The installer detects APT or DNF and automatically checks Grafana package source
 
 Linux A runs decoys and Alloy. Linux B runs Grafana and Loki. A needs SSH access to B.
 
-Copy only the `deploy/monitoring` directory from `main` to B. It includes the key and installation scripts. The v0.10.0 archive contains the previous installer.
+On B, unpack the [v1.0.0 monitoring kit](https://github.com/notfounddd/honeypot/releases/download/v1.0.0/honeypot-monitoring-v1.0.0.tar.gz) and enter the extracted directory, or copy `deploy/monitoring` from the same source release. It includes the repository signing key and installation scripts.
 
 ```bash
-cd monitoring
+cd honeypot-monitoring  # If you copied deploy/monitoring instead: cd monitoring
 sudo sh install.sh
 ```
 
 The kit installs Grafana, Loki and OpenSSH Server. Grafana listens on `127.0.0.1:3000` and Loki on `127.0.0.1:3100`. If the stack already runs, use `sudo sh install.sh --provision-only` from the kit directory to add the dashboard. For a different Loki data source UID, pass it after `--provision-only`.
 
-On A, extract the [source archive from `main`](https://github.com/notfounddd/honeypot/archive/refs/heads/main.tar.gz) and run
+On A, extract the [v1.0.0 source archive](https://github.com/notfounddd/honeypot/archive/refs/tags/v1.0.0.tar.gz) and run
 
 ```bash
 sudo sh deploy/setup.sh --remote
 ```
 
-Enter B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd starts the tunnel after reboot and reconnects after a break. No private key needs to be transferred. If setup is interrupted, fix the cause and rerun `sudo honeypot setup-remote`.
+Enter a unique sensor ID, B's address, an existing SSH username and port. On a trusted console on B, as that user, run the exact `python3 ./authorize-sensor.py ...` command printed by the installer from the `monitoring` directory. Paste the printed `known_hosts` line into the installer on A. Systemd starts the tunnel after reboot and reconnects after a break. No private key needs to be transferred. If setup is interrupted, fix the cause and rerun `sudo honeypot setup-remote`.
 
 ## Launch
 
@@ -67,7 +67,7 @@ For a separate MAC per decoy, choose **Advanced settings → MACVLAN: individual
 
 A fresh install from `main` starts with zero decoys. The service waits without creating decoy interfaces or opening emulated ports. Select a network, then **Add honeypot** and **Save and restart decoys**. Upgrading preserves existing decoys.
 
-After creating decoys, select **Save and restart decoys**. For the second and third scenarios the TUI prints commands and a candidate gateway after saving. To see them again, run `sudo honeypot routes` on Linux. It prints MikroTik and Linux examples using a candidate sensor address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to the sensor. The system does not change the router configuration.
+After creating decoys, select **Save and restart decoys**. To display router commands and a candidate gateway, explicitly run `sudo honeypot routes` on Linux. It prints MikroTik and Linux examples using a candidate sensor address as the next hop. Verify that address and apply the appropriate command on the router that lies on the path from clients to decoys and is directly connected to the sensor. The system does not change the router configuration.
 
 After upgrading, run `sudo sh deploy/install.sh` and `sudo honeypot collector-apply` on the sensor to send network names to Loki. On the monitoring machine, update the dashboard with `sudo sh deploy/monitoring/install.sh --provision-only` from the repository root. For separate installations, copy `deploy/monitoring` to the monitoring machine and run `sudo sh install.sh --provision-only` inside it.
 
@@ -133,6 +133,20 @@ In the main menu, **Loki URL** sets the direct destination. **SSH tunnel** sets 
 
 For the Routed Network mode, generate routes with `sudo honeypot dhcp-config > routes.conf`. On an existing dnsmasq server, `deploy/dhcp_apply.py` accepts the file and one client MAC. After lease renewal, a compatible client receives Option 121 routes. DHCP administrator access is required. The helper replaces its previous Honeypot setting and restarts dnsmasq.
 
+## Connecting multiple sensors to one monitor
+
+Install monitoring **once** on B. On each new A, run `sudo sh deploy/setup.sh --remote` from this release. Enter a different stable sensor ID (for example `branch-east` and `branch-west`), then the **same** B address. The default ID derives from the machine ID; cloned machines may share it. Never clone the sensor's private SSH key. For each sensor run its individual printed authorization command on B. The helper adds the restricted public key without replacing keys for other sensors. Reuse an existing monitoring installation; do **not** reinstall it when adding A.
+
+Check the ID with `sudo honeypot sensor-id`. To rename one, use `sudo honeypot sensor-id --set-id branch-east`, then `sudo systemctl restart honeypot`. Old events keep their original ID. To check a new tunnel, run `curl -fsS http://127.0.0.1:13100/ready` on A using the default tunnel port. In Grafana choose **All** or an individual **Sensor**. In Explore use `{job="honeypot", sensor_id="branch-east"}`. Identical decoy IPs/hostnames on **different sensors** stay separate; this is one trusted monitoring domain, not tenant isolation.
+
+**Upgrading from 0.10:** on B update the dashboard once with the version 1.0.0 kit (`sudo sh install.sh --provision-only`); on each A rerun the matching local/remote setup from version 1.0.0. For a manually upgraded sensor, run `sudo honeypot collector-apply` to install the new Alloy labels and restart `honeypot`. Back up configuration first. Do not copy SSH keys or replace Loki storage.
+
+## Menu, removal and service identification
+
+The main screen shows **Virtual interfaces → Manage networks → Network settings → Add honeypot → Language → Loki URL → SSH tunnel → Save → Exit**, followed by the configured decoys. To remove a decoy, select its row → **Remove**, then **Save → Save and restart decoys**. Save and exit writes a draft without restarting services. After the applied inventory reaches Loki, the row disappears on the next refresh (15 s by default), including the last decoy. Past interactions are retained.
+
+A simple port scan displays names from the scanner's port table, so it can show `garcon` or `windows-icfw` even when SSH or HTTP is listening. From a separate authorized client use service detection on the configured ports; for example `nmap -sT -sV -Pn -n -p 999,1000,1002 DECOY_IP` (replace the address and ports). In the TUI, edit the service's **displayed version**. A number such as `9.8` or `10.0` uses that persona's product; a full product string is kept. Windows SSH may appear as `OpenSSH for_Windows_9.8 (protocol 2.0)`: **2.0 is the protocol version**, not the product release. Scanner databases format names differently; an OS persona does not change the underlying kernel.
+
 ## Implementation details
 
 Virtual decoy events include `decoy_mac`, `network_mode`, `ingress_interface`, `network_segment`.
@@ -141,8 +155,10 @@ Each IPVLAN L2 or MACVLAN decoy runs in a separate Linux network namespace. The 
 
 Decoys emulate protocol responses. SSH uses Paramiko and executes no interactive commands. HTTP and Redis support optional authentication. Redis responds to HELLO, PING and INFO without storing data. SMTP rejects RCPT and DATA. Passwords and request contents are excluded from event logs.
 
-Events include addresses, ports, protocol, result and login when available. Optional source hostname lookup uses system DNS. PTR names may differ from device names. Grafana displays the graph, event count, active decoy inventory and event log. Decoys disappear from the inventory about two minutes after their sensor stops.
+Events include addresses, ports, protocol, result and login when available. Optional source hostname lookup uses system DNS. PTR names may differ from device names. Grafana displays the graph, event count, active decoy inventory and event log. A stopped or disconnected sensor ages out after about two minutes. Applying an updated list clears deleted entries on the next dashboard refresh after delivery.
 
 LAN, Isolated, Existing, Managed and Routed Network modes remain available. Isolated uses a separate network namespace with a CIDR pool. Routed Network exports DHCP Option 121 routes with `sudo honeypot dhcp-config`. The `deploy/dhcp_apply.py` helper applies routes for one client on an existing dnsmasq server. This requires DHCP administration and lease renewal. The helper does not configure VMware DHCP. Access to another subnet requires routing in both directions.
 
-Run source tests from the project directory with `python -m unittest discover -s tests -v`. [Monitoring kit](deploy/monitoring/README.md).
+Run `python -m unittest discover -s tests -v` from the project directory. Optional integration checks: `python tests/nmap-identification.py` (Nmap on PATH; loopback only) and `python tests/loki-inventory.py /path/to/loki` (temporary Loki storage, overlapping sensor addresses and historical events). [Monitoring kit](deploy/monitoring/README.md).
+
+[Changes in 1.0.0](CHANGELOG.md) · [Contributors: notfounddd and Mira](CONTRIBUTORS.md)

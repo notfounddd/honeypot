@@ -112,6 +112,7 @@ _RU = {
     "windows": "Windows",
     "Add service": "Добавить сервис",
     "Finish host": "Завершить настройку хоста",
+    "Save": "Сохранение",
     "Save changes": "Сохранить изменения",
     "SSH server": "SSH-сервер",
     "SSH user": "Пользователь SSH",

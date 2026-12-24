@@ -11,6 +11,7 @@ import base64
 import hashlib
 import logging
 import os
+import re
 import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from html import escape
 from pathlib import Path
 import tempfile
 
+from .config import PERSONAS
 from .decoys import redis, smtp
 from .service_io import _credentials_match, _emit, _emit_peer, _write
 
@@ -38,6 +40,21 @@ _SSH_EXECUTOR = ThreadPoolExecutor(max_workers=_MAX_SSH_WORK, thread_name_prefix
 _SSH_SLOTS = threading.BoundedSemaphore(_MAX_SSH_WORK)
 _SSH_KEYS = {}
 _SSH_KEY_LOCK = threading.Lock()
+
+
+def display_version(persona, protocol, configured):
+    """Expand a bare version using the persona; preserve explicit product banners."""
+    value = configured or PERSONAS[persona][protocol]
+    # Old built-in profile had an incomplete distro comment, not a package revision.
+    if (persona, protocol, value) == ("linux", "ssh", "OpenSSH_9.6p1 Ubuntu"):
+        return "OpenSSH_9.6p1"
+    if re.fullmatch(r"[0-9]+(?:[.][0-9]+)+(?:p[0-9]+)?", value):
+        prefix = {
+            ("linux", "ssh"): "OpenSSH_", ("windows", "ssh"): "OpenSSH_for_Windows_",
+            ("linux", "http"): "nginx/", ("windows", "http"): "Microsoft-IIS/",
+        }.get((persona, protocol), "")
+        return prefix + value
+    return value
 
 
 async def _http(reader, writer, host, service, emit):
@@ -65,15 +82,17 @@ async def _http(reader, writer, host, service, emit):
     _emit(emit, service, "request", writer, method=method,
           login=credentials.decode("utf-8", "replace")[:128] if credentials is not None else None,
           status="success" if authorized else ("failed" if credentials else "observed"))
+    version = display_version(host.get("os", "linux"), "http", service.get("version"))
+    server_header = b"Server: " + version.encode("ascii", "replace") + b"\r\n"
     if service.get("username") and not authorized:
-        await _write(writer, b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Restricted\""
+        await _write(writer, b"HTTP/1.1 401 Unauthorized\r\n" + server_header
+                     + b'WWW-Authenticate: Basic realm="Restricted"'
                      b"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
         return
-    version = service.get("version") or "Apache/2.4.58"
     hostname = escape(str(host["hostname"])[:128])
     body = f"<html><title>{hostname}</title><h1>{hostname}</h1></html>".encode()
-    headers = (b"HTTP/1.1 200 OK\r\nServer: " + version.encode("ascii", "replace")[:80]
-               + b"\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
+    headers = (b"HTTP/1.1 200 OK\r\n" + server_header
+               + b"Content-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
                + str(len(body)).encode() + b"\r\n\r\n")
     await _write(writer, headers if method == "HEAD" else headers + body)
 
@@ -196,8 +215,8 @@ def _host_ssh_key(host):
 
 def _ssh_handshake(sock, service, host, key, peer, emit):
     transport = paramiko.Transport(sock)
-    version = (service.get("version") or "OpenSSH_9.6").replace("\r", "").replace("\n", "")[:112]
-    transport.local_version = version if version.startswith("SSH-2.0-") else "SSH-2.0-" + version
+    version = display_version(host.get("os", "linux"), "ssh", service.get("version"))
+    transport.local_version = "SSH-2.0-" + version
     transport.add_server_key(key)
     server = _SSHDecoy(service, peer, emit)
     try:
