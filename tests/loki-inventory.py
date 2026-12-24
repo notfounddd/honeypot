@@ -11,7 +11,9 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-QUERY = runpy.run_path(str(ROOT / "deploy/monitoring/provision.py"))["_inventory_query"]()
+PROVISION = runpy.run_path(str(ROOT / "deploy/monitoring/provision.py"))
+QUERY = PROVISION["_inventory_query"]()
+SOURCE_GRAPH = next(p for p in PROVISION["_dashboard"]()["panels"] if p["id"] == 5)["targets"][0]["expr"]
 
 
 def free_port():
@@ -54,6 +56,23 @@ def verify(base):
     add("empty", ip, 55)
     add("empty", "", 22, "inventory_reset")
     add("legacy", ip, 42)
+    def event(sensor, source, age, proto="http", legacy=False):
+        stamp = now - age
+        action = "request" if proto == "http" else "inventory"
+        row = dict(sensor_id=sensor, source_ip=source, protocol=proto, action=action)
+        labels = {"job":"honeypot-lab" if legacy else "honeypot",
+                  "honeypot_lab" if legacy else "honeypot_event":"1",
+                  "protocol":proto,"action":action,"sensor_host":"same-hostname"}
+        if not legacy:
+            labels["sensor_id"] = sensor
+        streams.append({"stream":labels,"values":[[str(int(stamp*1e9)),json.dumps(row)]]})
+    event("a", "198.51.100.1", 33)
+    event("a", "198.51.100.1", 32)
+    event("b", "198.51.100.1", 31)
+    event("b", "198.51.100.2", 30)
+    event("a", "", 29)
+    event("a", "198.51.100.3", 28, proto="inventory")
+    event("legacy", "198.51.100.2", 27, legacy=True)
     body = json.dumps({"streams":streams}).encode()
     client.open(urllib.request.Request(base + "/loki/api/v1/push", body,
                                        headers={"Content-Type":"application/json"}),timeout=10).read()
@@ -70,7 +89,14 @@ def verify(base):
     expected={("a","192.0.2.13"),("b",ip),("legacy",ip)}
     assert rows == expected, (rows,expected)
     history = query('{job="honeypot",protocol="http"}',"query_range")
-    assert [json.loads(v) for stream in history for _,v in stream["values"]] == audit
+    assert all(row in [json.loads(v) for stream in history for _,v in stream["values"]] for row in audit)
+    def source_counts(sensor):
+        expr = SOURCE_GRAPH.replace("${sensor:regex}",sensor).replace("$__interval","1m")
+        return {r["metric"]["source_ip"]: int(float(r["value"][1])) for r in query(expr)}
+    assert source_counts(".*") == {"198.51.100.1":3,"198.51.100.2":2}, source_counts(".*")
+    assert source_counts("a") == {"198.51.100.1":2}, source_counts("a")
+    assert source_counts("b") == {"198.51.100.1":1,"198.51.100.2":1}, source_counts("b")
+    print("OK: source IP graph counts current and legacy events by sensor, skips blank sources and inventory")
     print("OK: deleted, replaced, empty and legacy sensors; overlapping IP/hostname; interaction retained")
 
 

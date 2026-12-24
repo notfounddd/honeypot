@@ -108,6 +108,28 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(dashboard["templating"]["list"][0]["name"], "sensor")
         for panel in dashboard["panels"]:
             self.assertIn('sensor_id=~"${sensor:regex}"', panel["targets"][0]["expr"])
+    def test_dashboard_source_ip_event_graph(self):
+        panels = _dashboard()["panels"]
+        graph = next((p for p in panels if p["id"] == 5), None)
+        self.assertIsNotNone(graph)
+        self.assertEqual(graph["type"], "timeseries")
+        target = graph["targets"][0]
+        self.assertEqual(target["legendFormat"], "{{source_ip}}")
+        self.assertIn("sum by (source_ip)", target["expr"])
+        self.assertIn('source_ip!=""', target["expr"])
+        self.assertIn('protocol!="inventory"', target["expr"])
+        self.assertIn('sensor_id=~"${sensor:regex}"', target["expr"])
+        self.assertIn("[$__interval]", target["expr"])
+        self.assertEqual(target["queryType"], "range")
+        self.assertEqual(len({p["id"] for p in panels}), len(panels))
+        for a in panels:
+            for b in panels:
+                if a["id"] >= b["id"]:
+                    continue
+                x, y = a["gridPos"], b["gridPos"]
+                self.assertTrue(x["x"]+x["w"] <= y["x"] or y["x"]+y["w"] <= x["x"]
+                                or x["y"]+x["h"] <= y["y"] or y["y"]+y["h"] <= x["y"])
+
     def test_invalid_sensor_identifier_rejected(self):
         with self.assertRaises(ValueError):
             validate({**load(Path("deploy/default.json")),"sensor_id":"two sensors\n"})
